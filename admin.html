@@ -234,7 +234,15 @@
   for (const t of byRef.values()) { if (t.raffle) continue; const sl = [t.date, t.start, t.name, t.member, t.lane, t.session].join('|'); (slots.get(sl) || slots.set(sl, []).get(sl)).push(t); }
   const multi = [...slots.values()].filter(x => x.length > 1);
   console.log('Mode: ' + (partial ? 'hanya yang baru sejak ' + SINCE : 'semua data') + ' | slot dengan lebih dari satu transaksi (jumlah tiket dijumlahkan): ' + (multi.map(x => x[0].date + ' ' + x[0].name + (x[0].member ? ' / ' + x[0].member : '') + ' [' + x.map(y => y.bought).join(' + ') + ' tiket]').join('; ') || 'tidak ada'));
-  const s = JSON.stringify({ tickets: [...byRef.values()] });
+  let profile;
+  try {
+    const url = performance.getEntriesByType('resource').map(e => e.name).find(n => /\/user\?lang=/.test(n));
+    if (url) {
+      const u = (await (await fetch(url, { headers: { Authorization: 'Bearer ' + token } })).json()).data;
+      profile = { nama: u.nickname || '', oshi: u.oshimen_name || '', sejak: String(u.created_date || '').slice(0, 10), ofc: !!u.is_ofc };
+    } else console.warn('Profil dilewati: buka halaman My Page dulu (tanpa refresh Console), lalu jalankan lagi.');
+  } catch (e) { console.warn('Profil gagal diambil, tiket tetap disalin.'); }
+  const s = JSON.stringify({ tickets: [...byRef.values()], profile });
   let ok = false;
   if (typeof copy === 'function') { copy(s); ok = true; }
   else { try { await navigator.clipboard.writeText(s); ok = true; } catch (e) {} }

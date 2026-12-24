@@ -50,14 +50,16 @@
     ];
     if (mem.length) p.push(`<h2>Paling sering satu frame</h2><p>Gabungan 2-Shot dan Chekicha.</p>${list(mem)}<p>${meet.length} momen sepanjang ${y}.</p>`);
     if (tk.length) p.push(big('Hoki lotre', Math.round(win / tk.length * 100) + '%', `${win} menang, ${lose} kalah (perkiraan).`));
-    p.push(big('Tirai ditutup', y, `${rs.length} show, ${seats.length} kursi, ${meet.length} momen foto.`, `<p class="kp-o"><label>Nama oshi<input id="kp-oshi" list="kp-mem" maxlength="40" value="${esc(ambil('kp_oshi'))}"></label><datalist id="kp-mem">${filterMembers().map(m => `<option value="${esc(m)}">`).join('')}</datalist>${ADMIN ? '<label>Nominal harga<select id="kp-harga"><option value="hide">Sembunyikan</option><option value="blur">Samarkan</option><option value="show">Tampilkan</option></select></label>' : ''}<button type="button" id="kp-save">Buat kartu lengkap</button></p>`));
+    p.push(big('Tirai ditutup', y, `${rs.length} show, ${seats.length} kursi, ${meet.length} momen foto.`, `<p class="kp-o"><label>Nama oshi<input id="kp-oshi" list="kp-mem" maxlength="40" value="${esc(ambil('kp_oshi') || dariImpor())}"></label><datalist id="kp-mem">${filterMembers().map(m => `<option value="${esc(m)}">`).join('')}</datalist>${ADMIN ? '<label>Nominal harga<select id="kp-harga"><option value="hide">Sembunyikan</option><option value="blur">Samarkan</option><option value="show">Tampilkan</option></select></label>' : ''}<button type="button" id="kp-save">Buat kartu lengkap</button></p>`));
     return p;
   }
   const ADMIN = /\/admin(\.html)?$/.test(location.pathname);
   const ambil = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const dariImpor = () => { try { return ADMIN ? JSON.parse(ambil('kp_me') || '{}').oshi || '' : ''; } catch (e) { return ''; } };
   // isi sendiri; yang kosong tidak digambar
   const ME = {nama: 'agaxx', oshi: '', sejak: '', ofc: false};
   async function panjang(y) {
+    if (ADMIN) try { const d = JSON.parse(ambil('kp_me') || '{}'); Object.assign(ME, {nama: d.nama || ME.nama, sejak: d.sejak ? fmtDate(d.sejak) : '', ofc: !!d.ofc}); } catch (e) {}
     const rs = records.filter(r => r.date.startsWith(y)), today = new Date().toLocaleDateString('en-CA');
     const harga = $('kp-harga') ? $('kp-harga').value : 'hide';
     const tk = tickets.filter(t => t.date.startsWith(y) && t.date <= today), sh = tk.filter(t => t.type === 'SHOW');
