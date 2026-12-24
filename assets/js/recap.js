@@ -63,7 +63,7 @@
     const tk = tickets.filter(t => t.date.startsWith(y) && t.date <= today), sh = tk.filter(t => t.type === 'SHOW');
     const lose = sh.filter(t => raffleOf(t.raffle) === 'lose').length;
     const meet = [...rs.flatMap(extras), ...solo.filter(s => s.date.startsWith(y))];
-    const ev = [...new Set(tk.filter(t => t.type !== 'SHOW' && t.used > 0 && ['OFC Event', 'Theater Event'].includes(tcat(t))).map(tname))];
+    const ev = [...new Set(tk.filter(t => t.type !== 'SHOW' && t.used > 0 && ['OFC Event', 'Theater Event'].includes(tcat(t))).map(tname))].slice(0, 3);
     const top = a => rank(a).slice(0, 3).map(([k, n]) => [k, n + '×']);
     const sec = [
       ['Setlist paling sering ditonton', top(rs.map(r => r.setlist))],
@@ -72,6 +72,7 @@
       ['2-Shot dan Chekicha', top(meet.map(x => x.member))],
       ['Event', ev.map(n => [n, ''])]
     ];
+    let uang = null;
     if (ADMIN) { // versi lengkap tanpa sensor, hanya di admin
       const sum = a => Object.entries(a.reduce((o, t) => (t.member && (o[t.member] = (o[t.member] || 0) + t.bought), o), {})).sort((x, z) => z[1] - x[1]);
       [['Video Call', ['Video Call']], ['2-Shot dan MnG (tiket)', BLUR_CATS.slice(1)]].forEach(([judul, cats]) => {
@@ -81,44 +82,59 @@
       const bulan = Array(12).fill(0);
       rs.forEach(r => bulan[+r.date.slice(5, 7) - 1] += r.harga || 0);
       const total = bulan.reduce((a, n) => a + n, 0);
-      if (total && harga !== 'hide') sec.push(['Pengeluaran tiket show (yang tercatat)', [...bulan.map((n, i) => [MON_ID[i], n ? (harga === 'blur' ? '▒' : rupiah(n)) : '-']), ['Total', harga === 'blur' ? '▒' : rupiah(total)]]]);
+      if (total && harga !== 'hide') uang = {bulan, total};
     }
     const isi = sec.filter(x => x[1].length);
     ME.oshi = $('kp-oshi').value.trim().slice(0, 40);
     try { localStorage.setItem('kp_oshi', ME.oshi); } catch (e) {}
     const who = [ME.oshi && 'Oshi: ' + ME.oshi, ME.sejak && 'Member sejak ' + ME.sejak, ME.ofc && 'Official Fan Club'].filter(Boolean);
     await cardFonts();
-    const W = 1080, H = 900 + who.length * 46 + isi.reduce((a, x) => a + 130 + x[1].length * 62, 0);
+    const W = 1080, H = 1920; // 9:16
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const c = cv.getContext('2d'), ink = '#2a1420', red = '#c4124a';
     c.fillStyle = '#1b0912'; c.fillRect(0, 0, W, H);
-    c.fillStyle = '#fff1e6'; c.beginPath(); c.roundRect(50, 50, W - 100, H - 100, 40); c.fill();
-    const text = (v, x, yy, size, color = ink, w = 700, align = 'left', max = 880) => {
+    c.fillStyle = '#fff1e6'; c.beginPath(); c.roundRect(40, 40, W - 80, H - 80, 40); c.fill();
+    const text = (v, x, yy, size, color = ink, w = 700, align = 'left', max = 900) => {
       c.textAlign = align; c.fillStyle = color; fitFont(c, String(v), max, size, w); c.fillText(String(v), x, yy);
     };
-    const sobek = yy => { c.setLineDash([16, 12]); c.strokeStyle = '#2a142055'; c.lineWidth = 3; c.beginPath(); c.moveTo(50, yy); c.lineTo(W - 50, yy); c.stroke(); c.setLineDash([]); };
-    text('Kilas Panggung', 100, 150, 54, red, 800);
-    text(y, 100, 310, 170, ink, 900);
-    text(ME.nama, 980, 150, 36, ink, 700, 'right', 360);
-    let yy = 370;
-    who.forEach(v => { text(v, 100, yy, 30); yy += 46; });
-    sobek(yy); yy += 70;
+    const balok = (x, yy, w, h, color) => { c.fillStyle = color; c.beginPath(); c.roundRect(x, yy, w, h, 6); c.fill(); };
+    const sobek = yy => { c.setLineDash([16, 12]); c.strokeStyle = '#2a142055'; c.lineWidth = 3; c.beginPath(); c.moveTo(40, yy); c.lineTo(W - 40, yy); c.stroke(); c.setLineDash([]); };
+    text('Kilas Panggung', 90, 125, 50, red, 800);
+    text(y, 90, 275, 150, ink, 900);
+    text(ME.nama, 990, 125, 34, ink, 700, 'right', 360);
+    who.forEach((v, n) => text(v, 990, 190 + n * 44, 28, ink, 700, 'right', 440));
+    sobek(320);
     const tgl = new Set([...rs, ...meet.filter(x => x.date)].map(x => x.date)).size;
-    text(`${rs.length} show, ${meet.length} momen foto, ${tgl} tanggal`, 100, yy, 36);
-    // satu titik per hari, satu baris per bulan
+    text(`${rs.length} show, ${meet.length} momen foto, ${tgl} tanggal`, 90, 385, 34);
     const days = new Set(rs.map(r => r.date));
     for (let m = 0; m < 12; m++) {
-      text(MON_ID[m], 100, yy + 57 + m * 26, 20);
+      text(MON_ID[m], 90, 437 + m * 27, 20);
       for (let d = 1; d <= new Date(+y, m + 1, 0).getDate(); d++) {
         c.fillStyle = days.has(`${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`) ? red : '#2a14201c';
-        c.beginPath(); c.arc(175 + d * 26, yy + 50 + m * 26, 9, 0, 7); c.fill();
+        c.beginPath(); c.arc(170 + d * 26, 430 + m * 27, 10, 0, 7); c.fill();
       }
     }
-    yy += 380;
+    sobek(760);
+    // dua kolom: tiap bagian masuk ke kolom yang masih lebih pendek
+    const col = [820, 820];
     isi.forEach(([judul, rows]) => {
-      sobek(yy); text(judul, 100, yy + 75, 38, red, 800); yy += 130;
-      rows.forEach(([a, b]) => { text(a, 100, yy, 32, ink, 700, 'left', b ? 720 : 880); if (b === '▒') { c.fillStyle = '#2a142033'; c.beginPath(); c.roundRect(820, yy - 28, 160, 32, 10); c.fill(); } else if (b) text(b, 980, yy, 32, ink, 900, 'right', 140); yy += 62; });
+      const k = col[0] <= col[1] ? 0 : 1, x = k ? 570 : 90;
+      let yy = col[k];
+      text(judul, x, yy, 30, red, 800, 'left', 420); yy += 48;
+      rows.forEach(([a, b]) => { const maks = b ? 310 : 420; let nama = String(a); c.font = '700 20px Inter, sans-serif'; while (c.measureText(nama).width > maks - 10 && nama.length > 4) nama = nama.slice(0, -2) + '…'; text(nama, x, yy, 26, ink, 700, 'left', maks); if (b) text(b, x + 420, yy, 26, ink, 900, 'right', 110); yy += 44; });
+      col[k] = yy + 36;
     });
+    if (uang) {
+      const top = Math.max(...uang.bulan), samar = harga === 'blur';
+      sobek(1600);
+      text('Pengeluaran tiket show', 90, 1655, 30, red, 800);
+      if (samar) balok(790, 1630, 200, 30, '#2a142033'); else text(rupiah(uang.total), 990, 1655, 30, ink, 900, 'right', 300);
+      uang.bulan.forEach((n, m) => {
+        const t = n ? Math.max(6, (samar ? .5 : n / top) * 130) : 3; // samar: tinggi rata supaya nominal tak terbaca
+        balok(100 + m * 75, 1815 - t, 50, t, samar ? '#2a142033' : red);
+        text(MON_ID[m], 125 + m * 75, 1848, 20, ink, 700, 'center', 60);
+      });
+    }
     openShare({title: `Bagikan Kilas Panggung ${y}`, formats: false, file: `kilas-panggung-${y}.png`, text: `Kilas Panggung ${y}`, render: async () => cv});
   }
 
