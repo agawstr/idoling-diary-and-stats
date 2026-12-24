@@ -10,7 +10,7 @@
    - admin.html & request non-GET: tidak disentuh
    Naikkan VERSION kalau daftar SHELL berubah (cache shell lama dihapus). Cache foto/font/data sengaja TIDAK ikut VERSION:
    foto tidak berubah antar rilis kode, jadi pengunjung tidak perlu mengunduh ulang ~3,6 MB tiap rilis. */
-const VERSION = 'v23';
+const VERSION = 'v24';
 const NET_TIMEOUT = 3500; // ms: lebih lambat dari ini dan sudah ada salinan -> pakai salinan, jaringan tetap memperbarui cache di belakang
 const SHELL_CACHE = 'shell-' + VERSION;
 const PHOTO_CACHE = 'photos-v2'; // nama file foto unik (id/timestamp); naikkan angka ini hanya bila skema foto berubah
@@ -23,7 +23,7 @@ let warmed = false;
 
 const SHELL = [
   './', 'index.html',
-  'assets/css/shared.css', 'assets/css/app.css', 'assets/css/liquid.css', 'assets/css/splash.css', 'assets/js/shared/core.js', 'assets/js/shared/stats.js', 'assets/js/shared/views.js', 'assets/js/shared/share.js', 'assets/js/shared/tickets.js', 'assets/js/shared/motion.js', 'assets/js/shared/extras.js', 'assets/js/shared/members.js', 'assets/js/shared/compare.js', 'assets/js/shared/subtabs.js', 'assets/js/app.js', 'assets/js/liquid.js', 'assets/js/splash.js',
+  'assets/css/shared.css', 'assets/css/app.css', 'assets/css/liquid.css', 'assets/css/splash.css', 'assets/js/shared/core.js', 'assets/js/shared/stats.js', 'assets/js/shared/views.js', 'assets/js/shared/share.js', 'assets/js/shared/tickets.js', 'assets/js/shared/motion.js', 'assets/js/shared/extras.js', 'assets/js/shared/members.js', 'assets/js/shared/compare.js', 'assets/js/shared/subtabs.js', 'assets/js/recap.js', 'assets/js/app.js', 'assets/js/liquid.js', 'assets/js/splash.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png'
 ];
