@@ -242,7 +242,18 @@
       profile = { nama: u.nickname || '', oshi: u.oshimen_name || '', sejak: String(u.created_date || '').slice(0, 10), ofc: !!u.is_ofc };
     } else console.warn('Profil dilewati: buka halaman My Page dulu (tanpa refresh Console), lalu jalankan lagi.');
   } catch (e) { console.warn('Profil gagal diambil, tiket tetap disalin.'); }
-  const s = JSON.stringify({ tickets: [...byRef.values()], profile });
+  let uang = [];
+  try {
+    for (let p = 1, total = 1; p <= total; p++) {
+      const j = await (await fetch('/api/v1/accounts/purchase-history?lang=id&page=' + p, { headers: { Authorization: 'Bearer ' + token } })).json();
+      if (!j.status) throw new Error(j.message);
+      total = (j._meta && j._meta.total_page) || 1;
+      j.data.forEach(t => uang.push([t.created_date, t.type, +t.total_amount || 0, t.payment_method_name || '', t.payment_status || '']));
+      console.log('Transaksi: halaman ' + p + ' / ' + total);
+      await wait(300);
+    }
+  } catch (e) { uang = undefined; console.warn('Riwayat transaksi gagal, tiket tetap disalin: ' + e.message); }
+  const s = JSON.stringify({ tickets: [...byRef.values()], profile, uang });
   let ok = false;
   if (typeof copy === 'function') { copy(s); ok = true; }
   else { try { await navigator.clipboard.writeText(s); ok = true; } catch (e) {} }

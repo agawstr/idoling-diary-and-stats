@@ -871,6 +871,7 @@ $('jk-parse').addEventListener('click', () => {
     const j = JSON.parse($('jk-in').value);
     rows = Array.isArray(j) ? j : (j.tickets || j.data);
     if (!Array.isArray(rows)) throw 0;
+    if (j.uang) try { localStorage.setItem('kp_uang', JSON.stringify(j.uang)); } catch (e) { }
     if (j.profile) try { localStorage.setItem('kp_me', JSON.stringify(j.profile)); } catch (e) { }
   } catch (e) { $('jk-out').textContent = 'Format tidak dikenali. Tempel hasil dari kode Console (atau respons API mentah).'; return; }
   const merged = new Map(), list0 = [];

@@ -50,7 +50,7 @@
     ];
     if (mem.length) p.push(`<h2>Paling sering satu frame</h2><p>Gabungan 2-Shot dan Chekicha.</p>${list(mem)}<p>${meet.length} momen sepanjang ${y}.</p>`);
     if (tk.length) p.push(big('Hoki lotre', Math.round(win / tk.length * 100) + '%', `${win} menang, ${lose} kalah (perkiraan).`));
-    p.push(big('Tirai ditutup', y, `${rs.length} show, ${seats.length} kursi, ${meet.length} momen foto.`, `<p class="kp-o"><label>Nama oshi<input id="kp-oshi" list="kp-mem" maxlength="40" value="${esc(ambil('kp_oshi') || dariImpor())}"></label><datalist id="kp-mem">${filterMembers().map(m => `<option value="${esc(m)}">`).join('')}</datalist>${ADMIN ? '<label>Nominal harga<select id="kp-harga"><option value="hide">Sembunyikan</option><option value="blur">Samarkan</option><option value="show">Tampilkan</option></select></label>' : ''}<button type="button" id="kp-save">Buat kartu lengkap</button></p>`));
+    p.push(big('Tirai ditutup', y, `${rs.length} show, ${seats.length} kursi, ${meet.length} momen foto.`, `<p class="kp-o"><label>Nama oshi<input id="kp-oshi" list="kp-mem" maxlength="40" value="${esc(ambil('kp_oshi') || dariImpor())}"></label><datalist id="kp-mem">${filterMembers().map(m => `<option value="${esc(m)}">`).join('')}</datalist>${ADMIN ? '<label>Nominal harga<select id="kp-harga"><option value="hide">Sembunyikan</option><option value="blur">Samarkan</option><option value="show">Tampilkan</option></select></label>' : ''}<label>Foto oshi (opsional)<input id="kp-foto" type="file" accept="image/*"></label><button type="button" id="kp-save">Buat kartu lengkap</button></p>`));
     return p;
   }
   const ADMIN = /\/admin(\.html)?$/.test(location.pathname);
@@ -74,7 +74,19 @@
       ['2-Shot dan Chekicha', top(meet.map(x => x.member))],
       ['Event', ev.map(n => [n, ''])]
     ];
-    let uang = null;
+    let uang = null, dompet = null;
+    if (ADMIN) try {
+      const rows = JSON.parse(ambil('kp_uang') || '[]').map(([tgl, jenis, n, cara, st]) => ({d: new Date(tgl).toLocaleDateString('en-CA'), jenis, n, cara, st}))
+        .filter(t => t.d.startsWith(y) && ['PAID', 'SETTLED'].includes(t.st) && t.n > 0);
+      if (rows.length) {
+        dompet = {topup: 0, total: 0, bulan: Array(12).fill(0), kat: {}};
+        rows.forEach(t => {
+          if (t.jenis === 'JKT48POINT') { dompet.topup += t.n; return; }
+          const k = t.cara === 'BONUS_POINT' ? 'Bonus' : {SHOW: 'Tiket show', EXCLUSIVE: 'Exclusive', EVENT: 'Event', OFC_RENEWAL: 'OFC', OFC_REGISTER: 'OFC'}[t.jenis] || 'Lainnya';
+          dompet.kat[k] = (dompet.kat[k] || 0) + t.n; dompet.total += t.n; dompet.bulan[+t.d.slice(5, 7) - 1] += t.n;
+        });
+      }
+    } catch (e) { dompet = null; }
     if (ADMIN) { // versi lengkap tanpa sensor, hanya di admin
       const sum = a => Object.entries(a.reduce((o, t) => (t.member && (o[t.member] = (o[t.member] || 0) + t.bought), o), {})).sort((x, z) => z[1] - x[1]);
       [['Video Call', ['Video Call']], ['2-Shot dan MnG (tiket)', BLUR_CATS.slice(1)]].forEach(([judul, cats]) => {
@@ -91,6 +103,8 @@
     try { localStorage.setItem('kp_oshi', ME.oshi); } catch (e) {}
     const who = [ME.oshi && 'Oshi: ' + ME.oshi, ME.sejak && 'Member sejak ' + ME.sejak, ME.ofc && 'Official Fan Club'].filter(Boolean);
     await cardFonts();
+    const berkas = $('kp-foto').files[0];
+    const foto = berkas ? await createImageBitmap(berkas).catch(() => null) : null;
     const W = 1080, H = 1920; // 9:16
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const c = cv.getContext('2d'), ink = '#2a1420', red = '#c4124a';
@@ -102,17 +116,27 @@
     const balok = (x, yy, w, h, color) => { c.fillStyle = color; c.beginPath(); c.roundRect(x, yy, w, h, 6); c.fill(); };
     const sobek = yy => { c.setLineDash([16, 12]); c.strokeStyle = '#2a142055'; c.lineWidth = 3; c.beginPath(); c.moveTo(40, yy); c.lineTo(W - 40, yy); c.stroke(); c.setLineDash([]); };
     text('Kilas Panggung', 90, 125, 50, red, 800);
-    text(y, 90, 275, 150, ink, 900);
+    text(y, 90, 275, foto ? 130 : 150, ink, 900);
     text(ME.nama, 990, 125, 34, ink, 700, 'right', 360);
-    who.forEach((v, n) => text(v, 990, 190 + n * 44, 28, ink, 700, 'right', 440));
+    who.forEach((v, n) => text(v, foto ? 770 : 990, 190 + n * 44, foto ? 24 : 28, ink, 700, 'right', foto ? 310 : 440));
+    if (foto) {
+      const s = Math.min(foto.width, foto.height);
+      c.save(); c.beginPath(); c.arc(890, 222, 88, 0, 7); c.clip();
+      c.drawImage(foto, (foto.width - s) / 2, (foto.height - s) / 2, s, s, 802, 134, 176, 176); c.restore();
+    }
     sobek(320);
-    const tgl = new Set([...rs, ...meet.filter(x => x.date)].map(x => x.date)).size;
+    // show + foto solo + tiket non-show yang tidak kalah/refund (tiket show sudah terhitung lewat riwayat)
+    const aktif = {}, catat = d => { if (d) aktif[d] = (aktif[d] || 0) + 1; };
+    rs.forEach(r => catat(r.date));
+    solo.filter(s => s.date.startsWith(y)).forEach(s => catat(s.date));
+    new Set(tk.filter(t => t.type !== 'SHOW' && raffleOf(t.raffle) !== 'lose' && t.status !== 'refund').map(t => t.date)).forEach(catat);
+    const tgl = Object.keys(aktif).length;
     text(`${rs.length} show, ${meet.length} momen foto, ${tgl} tanggal`, 90, 385, 34);
-    const days = new Set(rs.map(r => r.date));
     for (let m = 0; m < 12; m++) {
       text(MON_ID[m], 90, 437 + m * 27, 20);
       for (let d = 1; d <= new Date(+y, m + 1, 0).getDate(); d++) {
-        c.fillStyle = days.has(`${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`) ? red : '#2a14201c';
+        const n = aktif[`${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`] || 0;
+        c.fillStyle = ['#2a14201c', '#e58aa5', red, '#6d0a29'][Math.min(3, n)];
         c.beginPath(); c.arc(170 + d * 26, 430 + m * 27, 10, 0, 7); c.fill();
       }
     }
@@ -123,10 +147,30 @@
       const k = col[0] <= col[1] ? 0 : 1, x = k ? 570 : 90;
       let yy = col[k];
       text(judul, x, yy, 30, red, 800, 'left', 420); yy += 48;
-      rows.forEach(([a, b]) => { const maks = b ? 310 : 420; let nama = String(a); c.font = '700 20px Inter, sans-serif'; while (c.measureText(nama).width > maks - 10 && nama.length > 4) nama = nama.slice(0, -2) + '…'; text(nama, x, yy, 26, ink, 700, 'left', maks); if (b) text(b, x + 420, yy, 26, ink, 900, 'right', 110); yy += 44; });
-      col[k] = yy + 36;
+      rows.forEach(([a, b]) => { const maks = b ? 310 : 420; let nama = String(a); c.font = '700 20px Inter, sans-serif'; while (c.measureText(nama).width > maks - 10 && nama.length > 4) nama = nama.slice(0, -2) + '…'; text(nama, x, yy, 26, ink, 700, 'left', maks); if (b) text(b, x + 420, yy, 26, ink, 900, 'right', 110); yy += 41; });
+      if (judul.startsWith('Lotre')) { const w = (sh.length - lose) / sh.length; balok(x, yy - 24, 420, 14, '#2a14201c'); balok(x, yy - 24, 420 * w, 14, red); yy += 24; }
+      col[k] = yy + 24;
     });
-    if (uang) {
+    if (dompet && harga !== 'hide') {
+      const samar = harga === 'blur', warna = ['#c4124a', '#6d0a29', '#e58aa5', '#e0912f', '#2a1420', '#8a7580'];
+      const kat = Object.entries(dompet.kat).sort((a, b) => b[1] - a[1]), top = Math.max(...dompet.bulan, 1);
+      sobek(1500);
+      text('Pengeluaran', 90, 1548, 30, red, 800);
+      if (samar) balok(790, 1522, 200, 30, '#2a142033');
+      else text(`${rupiah(dompet.total)}  ·  top up ${rupiah(dompet.topup)}`, 990, 1548, 26, ink, 900, 'right', 640);
+      let x = 90;
+      kat.forEach(([k, n], i) => {
+        const w = 900 * n / (dompet.total || 1); balok(x, 1568, w, 24, warna[i % 6]); x += w;
+        const lx = 90 + (i % 3) * 300, ly = 1628 + Math.floor(i / 3) * 34;
+        balok(lx, ly - 18, 18, 18, warna[i % 6]);
+        text(`${k} ${Math.round(n / dompet.total * 100)}%`, lx + 28, ly, 22, ink, 700, 'left', 260);
+      });
+      dompet.bulan.forEach((n, m) => {
+        const t = n ? Math.max(6, (samar ? .5 : n / top) * 120) : 3;
+        balok(100 + m * 75, 1815 - t, 50, t, samar ? '#2a142033' : red);
+        text(MON_ID[m], 125 + m * 75, 1848, 20, ink, 700, 'center', 60);
+      });
+    } else if (uang) {
       const top = Math.max(...uang.bulan), samar = harga === 'blur';
       sobek(1600);
       text('Pengeluaran tiket show', 90, 1655, 30, red, 800);
