@@ -135,6 +135,22 @@
       photo(c, p, x + (w - n * cw) / 2 + (i % cols + .5) * cw, y + (row + .5) * ch + (i % 2 ? 8 : -6), cw * .95, ch * .93, [-5, 3, -2, 4, -3, 2][i % 6]);
     });
   }
+  // denah digambar langsung di kertas: kursi = bulatan pulpen, yang pernah ditempati diisi merah
+  function seatMap(c, cx, y0, r, g, counts) {
+    const step = r * 2 + g, gap = r * 2.4;
+    const bw = [0, 1, 2, 3].map(j => Math.max(...LAYOUT.map(row => row[j].length)) * step - g);
+    let x0 = cx - (bw.reduce((a, b) => a + b) + gap * 3) / 2;
+    bw.forEach((width, j) => {
+      LAYOUT.forEach((row, i) => row[j].forEach((code, k) => {
+        const x = (j % 2 ? x0 : x0 + width - row[j].length * step + g) + k * step + r, y = y0 + i * step + r, n = counts[code];
+        c.beginPath(); c.arc(x, y, n ? r + 1 : r - 1, 0, 7);
+        if (n) { c.fillStyle = n > 1 ? '#8f1630' : RED; c.fill(); }
+        else { c.lineWidth = 1.5; c.strokeStyle = 'rgba(43,42,76,.35)'; c.stroke(); }
+        if (n > 1) ring(c, x, y, r + 5, r + 5);
+      }));
+      x0 += width + gap;
+    });
+  }
   const n2 = (ms, k) => ms.filter(x => x.kind === k).length;
 
   async function card() {
@@ -155,7 +171,7 @@
       const rows = list.length > 2 ? 2 : 1, ch = (H - 250 - 170) / rows;
       list.forEach((n, i) => {
         const alone = list.length === 3 && i === 2, x = alone ? mid - 235 : 122 + (i % 2) * 474, y = 250 + Math.floor(i / 2) * ch;
-        const d = data([n]), mine = chosen.filter(p => p.member === n).slice(0, rows > 1 ? 2 : 3);
+        const d = data([n]), mine = chosen.filter(p => p.member === n).slice(0, rows > 1 ? 1 : 3);
         scribble(c, x + 235, y + 68, HAND(c, n, x + 235, y + 56, 60, INK, 440));
         pile(c, mine, x + 5, y + 82, 460, ch - 200);
         HAND(c, `nonton dia ${d.rs.length}x`, x + 235, y + ch - 66, 52, RED, 440);
@@ -173,7 +189,7 @@
         const top = (tally(ms, x => x.member) || [''])[0];
         if (top) lines.push(`paling sering ketemu ${top}`);
       }
-      const below = 190 + lines.length * 52 + (mapOn ? 190 : 0) + (memo.value.trim() ? 200 : 130);
+      const below = 190 + lines.length * 52 + (mapOn ? (H > 1500 ? 350 : 260) : 0) + (memo.value.trim() ? 200 : 130);
       const top = 250, ph = H - top - below;
       pile(c, chosen, 130, top, W - 160, ph);
       let y = top + ph + 115;
@@ -186,11 +202,10 @@
       if (mapOn) {
         const counts = {};
         rs.forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
-        // denah ditempel sebagai potongan kertas gelap
-        c.fillStyle = '#2a2230'; c.fillRect(mid - 195, y - 24, 390, 160);
-        drawMiniMap(c, mid, y - 10, 11, 2, counts, null);
-        HAND(c, 'tempat dudukku', mid + 320, y + 66, 38, RED, 220);
-        ring(c, mid + 320, y + 54, 125, 34);
+        const r = H > 1500 ? 9 : 6, g = H > 1500 ? 5 : 3, mh = 10 * (r * 2 + g);
+        HAND(c, 'panggung', mid, y - 8, 32, '#6d6678');
+        seatMap(c, mid, y + 6, r, g, counts);
+        HAND(c, 'merah = tempat dudukku', mid, y + mh + 42, 38, RED);
       }
     }
     if (memo.value.trim()) HAND(c, `“${memo.value.trim()}”`, mid, H - 92, 56, RED, 900);
