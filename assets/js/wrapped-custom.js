@@ -11,6 +11,12 @@
     ...solo.map(w => ({member: w.member, kind: w.kind, date: w.date, photo: w.photo, setlist: w.setlist})),
     ...eventShots().map(t => ({member: t.member, kind: 'ts', date: t.date, photo: t.photo, ev: true}))
   ];
+  // status trainee: null = masih trainee (belum ada tanggal promosi), tanggal = mulai jadi member inti
+  const TRAINEE = {};
+  ['Astrella Virgiananda', 'Bong Aprilli', 'Hagia Sopia', 'Humaira Ramadhani', 'Jacqueline Immanuela', 'Jemima Evodie', 'Mikaela Kusjanto', 'Nur Intan']
+    .forEach(n => TRAINEE[n] = '2027-01-01'); // Gen 13
+  ['Afera Thalia', 'Carissa Dini', 'Christabella Bonita', 'Fahira Putri', 'Fatimah Azzahra', 'Heidi Suyangga', 'Maxine Faye', 'Putry Jazyta', 'Ralyne Van Irwan', 'Sona Kalyana']
+    .forEach(n => TRAINEE[n] = null); // Gen 14
   const box = el('details', {className: 'pubopt'});
   const year = el('select', {}), month = el('select', {}), mode = el('select', {}), setlist = el('select', {}), size = el('select', {});
   mode.append(new Option('Sejajar (per member)', 'side'), new Option('Gabungan', 'mix'));
@@ -230,6 +236,27 @@
   const n2 = (ms, k) => ms.filter(x => x.kind === k).length;
 
   const count2 = (ms, sep) => [['ts', '2s'], ['ck', 'cheki']].filter(([k]) => n2(ms, k)).map(([k, t]) => `${n2(ms, k)}x ${t}`).join(sep);
+  function badge(name) {
+    if (!(name in TRAINEE)) return '';
+    const up = TRAINEE[name], now = new Date().toLocaleDateString('sv-SE'); // tanggal lokal YYYY-MM-DD
+    const end = year.value ? `${year.value}-${month.value || '12'}-31` : now;
+    const ref = end < now ? end : now; // status dilihat di akhir periode kartu
+    if (!up || ref < up) return 'TRAINEE';
+    if (year.value && `${year.value}-${month.value || '01'}-01` >= up) return '';
+    const met = [...records.filter(x => seen(x, name)), ...meets().filter(x => x.member === name)].some(x => x.date < up);
+    return met ? 'nemenin dari trainee' : '';
+  }
+  // cap stempel miring; x dibatasi supaya tidak keluar kartu
+  function stamp(c, text, left, y, limit) {
+    if (!text) return;
+    c.save();
+    c.font = `700 32px ${CARD_H}`;
+    const w = c.measureText(text).width + 30;
+    c.translate(Math.min(left + w / 2, limit - w / 2), y); c.rotate(-.09);
+    c.strokeStyle = c.fillStyle = RED; c.lineWidth = 3; c.strokeRect(-w / 2, -24, w, 48);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, 1);
+    c.restore();
+  }
   async function build() {
     const list = [...names], {rs, ms, photos} = data();
     if (!rs.length && !ms.length) return {error: 'Tidak ada data untuk pilihan ini.'};
@@ -253,7 +280,8 @@
     if (own && !side) chosen.push({img: own, label: 'tiketku'});
     const title = !list.length ? (setlist.value || 'catatan ngidol') : list.length === 1 ? list[0] : side ? 'oshi-ku' : list.map(n => n.split(' ')[0]).join(' + ');
     scribble(c, mid, 160, HAND(c, title, mid, 140, 132, INK, land ? 780 : 880));
-    HAND(c, setlist.value && list.length ? `pas ${setlist.value}, ${period}` : period, mid, 218, 48, RED);
+    const subW = HAND(c, setlist.value && list.length ? `pas ${setlist.value}, ${period}` : period, mid, 218, 48, RED);
+    if (list.length === 1) stamp(c, badge(list[0]), mid + subW / 2 + 24, 208, land ? 940 : W - 24);
     const mapOn = map.checked && !side && rs.length > 0, paid = price.checked ? rs.reduce((a, r) => a + (r.harga || 0), 0) : 0;
     if (side) {
       const rows = list.length > 2 ? 2 : 1, ch = (H - 250 - 170) / rows;
@@ -262,6 +290,7 @@
         const d = data([n]), mine = chosen.filter(p => p.member === n).slice(0, rows > 1 ? 1 : 3);
         scribble(c, x + 235, y + 68, HAND(c, n, x + 235, y + 56, 60, INK, 440));
         pile(c, mine, x + 5, y + 82, 460, ch - 200);
+        stamp(c, badge(n), x + 300, y + 92, x + 470);
         HAND(c, d.rs.length ? `nonton dia ${d.rs.length}x` : `ketemu dia ${d.ms.length}x`, x + 235, y + ch - 66, 52, RED, 440);
         HAND(c, count2(d.ms, ', '), x + 235, y + ch - 20, 42, INK, 440);
       });
