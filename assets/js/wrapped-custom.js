@@ -530,20 +530,27 @@
         c.restore();
       });
       c.globalAlpha = 1;
-      if (t < t1) return;
+      const tKanan = land ? 1 : t1; // landscape: halaman kanan masuk bareng foto pertama
+      if (t < tKanan) return;
+      const tHitung = t1 + (land ? .2 : .6); // hitungan mulai setelah foto nempel (tegak: setelah halaman bergeser)
       const slide = land ? 0 : Math.pow(1 - clamp((t - t1) / .7), 3); // tegak: halaman baru menggeser dari kanan
       c.save(); c.translate(slide * W, 0);
       if (!land) paper(c, W, H);
-      const p = clamp((t - t1 - .8) / 2.4), n = Math.round(p * seats.length), counts = {};
+      const muncul = (mulai, lama = .5) => c.globalAlpha = clamp((t - mulai) / lama); // bagian kanan masuk pelan, berurutan
+      const p = clamp((t - tHitung - .2) / 2.4), n = Math.round(p * seats.length), counts = {};
       seats.slice(0, n).forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
       const whom = list.length > 1 ? 'mereka' : 'dia';
       const head = !seats.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${n}x` : `udah ke teater ${n}x`;
+      muncul(seats.length ? tHitung : tKanan, .3); // baru tampil saat mulai menghitung, jadi "0x" nggak nongkrong
       HAND(c, head, right, at.big, 96, INK, 860);
+      muncul(tKanan + .15);
       HAND(c, count2(ms, '  ·  '), right, at.count, 56, RED, 860);
       if (seats.length) {
+        muncul(tKanan);
         HAND(c, 'panggung', right, at.stage, 40, MUTE);
         seatMap(c, right, at.map, land ? (sets.length ? 9 : 10) : H > 1500 ? 11 : 9, land || H < 1500 ? 4 : 5, counts);
       }
+      c.globalAlpha = 1;
       if (sets.length) {
         c.globalAlpha = clamp((t - tSum) / .4);
         scribble(c, right, at.head + 14, HAND(c, 'setlist yang udah ditonton', right, at.head, 46, RED, 840));
@@ -551,7 +558,7 @@
           c.globalAlpha = clamp((t - tSum - .3 - i * .45) / .35);
           const x = i % 2 ? right + 20 : right - 424, sy = at.row + Math.floor(i / 2) * at.step, sum = (sums[sumKey(name)] || '').trim();
           HAND(c, `✓ ${name} (${num}x)`, x, sy, 42, INK, 420, 'left');
-          if (sum) HAND(c, sum, x + 36, sy + 34, 32, MUTE, 390, 'left');
+          if (sum) HAND(c, sum, x + 36, sy + 36, 36, INK, 390, 'left');
         });
         if (rest) HAND(c, `+ ${rest} setlist lagi`, right, at.row + Math.ceil(sets.length / 2) * at.step, 34, MUTE);
       }
