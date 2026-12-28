@@ -474,7 +474,7 @@
     return cv;
   }
   async function video() {
-    const type = window.MediaRecorder && ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    const type = window.MediaRecorder && ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.4d0028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
     if (!type) return alert('Browser ini belum bisa merekam video. Coba Chrome atau Safari terbaru.');
     const list = [...names], {rs, ms, photos} = data();
     const chosen = (await Promise.all(photos.filter(p => picked.has(p.photo)).map(async p => {
@@ -563,20 +563,24 @@
     vbtn.disabled = true; vbtn.textContent = 'Merekam… jangan pindah tab';
     vout.replaceChildren(cv);
     try {
-      const stream = cv.captureStream(30), rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 8e6}), parts = [];
+      const stream = cv.captureStream(30), rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 5e6}), parts = [];
+      let cutAt = 0, why = '', now2 = 0; // perekam bisa berhenti sendiri sebelum animasi selesai
+      rec.onerror = e => why = e.error ? `${e.error.name}: ${e.error.message}` : 'error perekam';
       rec.ondataavailable = e => e.data.size && parts.push(e.data);
       const stopped = new Promise(ok => rec.onstop = ok);
-      rec.start();
+      rec.start(1000);
       await new Promise(ok => {
         let t0;
-        const tick = now => { t0 ??= now; const t = (now - t0) / 1000; frame(Math.min(t, end)); t < end ? requestAnimationFrame(tick) : ok(); };
+        const tick = now => { t0 ??= now; const t = (now - t0) / 1000; if (!cutAt && rec.state === 'inactive') cutAt = now2; now2 = t; frame(Math.min(t, end)); t < end ? requestAnimationFrame(tick) : ok(); };
         requestAnimationFrame(tick);
       });
-      rec.stop(); await stopped;
+      if (rec.state === 'inactive') cutAt ||= now2; else rec.stop();
+      await stopped;
       stream.getTracks().forEach(x => x.stop());
       const ext = type.includes('mp4') ? 'mp4' : 'webm', url = URL.createObjectURL(new Blob(parts, {type: type.split(';')[0]}));
       const player = el('video', {src: url, controls: true, playsInline: true});
       player.style.cssText = cv.style.cssText;
+      if (cutAt) alert(`Rekaman terpotong di detik ${cutAt.toFixed(1)} dari ${end.toFixed(1)}. ${why}`);
       vout.replaceChildren(player, el('a', {href: url, download: `makasih-${list.join('-').toLowerCase().replace(/\s+/g, '-') || 'semua'}.${ext}`, className: 'btn main', textContent: `Unduh video (.${ext})`}));
     } finally { vbtn.disabled = false; vbtn.textContent = 'Buat video'; }
   }
