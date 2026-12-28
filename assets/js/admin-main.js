@@ -681,9 +681,16 @@ const dl = (blob, name) => {
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+// rangkuman setlist Wrapped custom: ikut backup lengkap, tidak ikut data.json publik
+const WSUM = 'wrapped_custom_sum';
+const wrappedSums = () => { try { return JSON.parse(localStorage.getItem(WSUM)) || {}; } catch (e) { return {}; } };
+const setWrappedSums = o => {
+  try { localStorage.setItem(WSUM, JSON.stringify(o)); } catch (e) { alert('Rangkuman Wrapped gagal disimpan (penyimpanan penuh?).'); }
+  window.dispatchEvent(new Event('wrapped-sums'));
+};
 // Backup lengkap: foto tetap di dalam JSON (dipakai untuk Restore)
 $('btn-export').addEventListener('click', () => {
-  dl(new Blob([JSON.stringify({ records, tickets, prices, away, solo, misc }, null, 2)], { type: 'application/json' }), 'backup-lengkap.json');
+  dl(new Blob([JSON.stringify({ records, tickets, prices, away, solo, misc, wrappedSum: wrappedSums() }, null, 2)], { type: 'application/json' }), 'backup-lengkap.json');
   markExported();
 });
 
@@ -804,7 +811,11 @@ $('file-import').addEventListener('change', async e => {
     const tkIn = full && Array.isArray(json.tickets) ? json.tickets.length : 0;
     const newPrices = full && json.prices && json.prices.base ? { base: { ...DEF_PRICES.base, ...json.prices.base }, over: Array.isArray(json.prices.over) ? json.prices.over : [] } : null;
     const pricesChanged = !!newPrices && JSON.stringify(newPrices) !== JSON.stringify(prices);
+    // rangkuman yang sudah terisi di perangkat ini tidak pernah ditimpa
+    const curSums = wrappedSums();
+    const freshSums = Object.entries(full && json.wrappedSum || {}).filter(([k, v]) => typeof v === 'string' && v.trim() && !(curSums[k] || '').trim());
     const parts = [];
+    if (freshSums.length) parts.push(`${freshSums.length} rangkuman Wrapped`);
     if (fresh.length) parts.push(`${fresh.length} show`);
     if (fill.length) parts.push(`lineup ${fill.length} show diisi`);
     if (tkIn) parts.push(`${tkIn} tiket (digabung per kunci)`);
@@ -822,6 +833,7 @@ $('file-import').addEventListener('change', async e => {
     if (freshAway.length) { away.push(...freshAway); saveAway(); }
     if (full && (Array.isArray(json.away) || Array.isArray(json.misc))) moveOffair();
     if (freshSolo.length) { solo.push(...freshSolo); saveSolo(); }
+    if (freshSums.length) setWrappedSums({ ...curSums, ...Object.fromEntries(freshSums) });
     fill.forEach(b => { byId.get(b.id).lineup = [...b.lineup]; });
     records.push(...fresh);
     save();
@@ -830,6 +842,7 @@ $('file-import').addEventListener('change', async e => {
       label: 'Urungkan', fn: () => {
         records = snap.records; tickets = snap.tickets; solo = snap.solo; misc = snap.misc; away = snap.away; prices = snap.prices;
         save(); saveTickets(); saveSolo(); saveMisc(); saveAway(); savePrices();
+        if (freshSums.length) setWrappedSums(curSums);
         renderAll(); renderMisc(); toast('Penggabungan dibatalkan.');
       }
     }, 12000);
