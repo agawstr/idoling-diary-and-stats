@@ -57,4 +57,4 @@ const stor = (() => {
   return api;
 })();
 // halaman utama dijalankan setelah penyimpanan siap (data sudah ada di memori)
-stor.ready.then(() => { const s = document.createElement('script'); s.src = 'assets/js/admin-main.js'; document.body.appendChild(s); });
+stor.ready.then(() => { const s = document.createElement('script'); s.src = 'assets/js/admin-main.js'; s.onload = () => { const w = document.createElement('script'); w.src = 'assets/js/wrapped-custom.js'; document.body.appendChild(w); }; document.body.appendChild(s); });
