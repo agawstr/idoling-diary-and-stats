@@ -68,7 +68,8 @@
     [map, stubs, songs, extra].forEach(i => i.disabled = isSide());
   }
   const isSide = () => names.size > 1 && mode.value === 'side';
-  const limit = () => extra.files[0] && !isSide() ? MAX - 1 : MAX; // foto tambahan ikut dihitung
+  const isFeed = () => size.value === '1350' && !isSide(); // Feed: maksimal 3 foto sebaris
+  const limit = () => (isFeed() ? 3 : MAX) - (extra.files[0] && !isSide() ? 1 : 0); // foto tambahan ikut dihitung
   function refresh() {
     const dates = [...records.map(r => r.date), ...meets().map(x => x.date)];
     fill(year, 'Semua tahun', [...new Set(dates.map(d => d.slice(0, 4)))].sort().reverse().map(y => [y, y]));
@@ -97,7 +98,6 @@
   const count = () => note.textContent = `Foto dipilih: ${picked.size} dari maksimal ${limit()}` +
     (extra.files[0] && !isSide() ? ' (+1 foto tambahan)' : '') +
     (isSide() ? `. Mode Sejajar hanya memakai ${names.size > 2 ? 1 : 3} foto per member.` : '');
-  const sync = () => { chips(); trim(); [...grid.children].forEach(b => b.paint()); count(); };
   const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 
   const THEMES = {
@@ -134,15 +134,16 @@
   }
   const short = d => new Date(d + 'T00:00:00').toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: '2-digit'});
   function photo(c, p, cx, cy, maxW, maxH, tilt) {
-    const im = p.img, pad = Math.max(8, maxW * .035), foot = pad * 3.4;
+    const im = p.img, bare = p.kind === 'ck' && !p.ev; // cheki sudah punya bingkai sendiri
+    const pad = bare ? 0 : Math.max(8, maxW * .035), foot = Math.max(8, maxW * .035) * 3.4;
     const k = Math.min((maxW - pad * 2) / im.width, (maxH - pad - foot) / im.height);
     const w = im.width * k, h = im.height * k, fw = w + pad * 2, fh = h + pad + foot;
     c.save(); c.translate(cx, cy); c.rotate(tilt * Math.PI / 180);
     c.shadowColor = 'rgba(60,40,20,.35)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
-    c.fillStyle = '#fff'; c.fillRect(-fw / 2, -fh / 2, fw, fh);
+    c.fillStyle = '#fff'; c.fillRect(-fw / 2, -fh / 2, fw, bare ? h : fh);
     c.shadowColor = 'transparent';
     c.drawImage(im, -w / 2, -fh / 2 + pad, w, h);
-    HAND(c, p.label || short(p.date), 0, fh / 2 - foot * .28, foot * .7, '#2b2a4c', fw - pad);
+    HAND(c, p.label || short(p.date), 0, fh / 2 - foot * .28, foot * .7, bare ? INK : '#2b2a4c', fw - pad);
     // washi tape bergaris; warna menandai jenis foto
     const tw = fw * .42, th = foot * .7;
     c.translate(0, -fh / 2); c.rotate(tilt > 0 ? -.09 : .09);
@@ -152,9 +153,9 @@
     for (let x = -tw / 2 + 8; x < tw / 2 - 8; x += 22) c.fillRect(x, -th / 2, 8, th);
     c.restore();
   }
-  function pile(c, list, x, y, w, h) {
+  function pile(c, list, x, y, w, h, row1) {
     if (!list.length) return HAND(c, '(belum ada foto)', x + w / 2, y + h / 2, 40, MUTE, w);
-    const cols = list.length === 1 || (list.length < 3 && h > w * 1.1) ? 1 : list.length < 5 ? 2 : list.length > 6 ? 4 : 3;
+    const cols = row1 ? list.length : list.length === 1 || (list.length < 3 && h > w * 1.1) ? 1 : list.length < 5 ? 2 : list.length > 6 ? 4 : 3;
     const rows = Math.ceil(list.length / cols), cw = w / cols, ch = h / rows;
     list.forEach((p, i) => {
       const row = Math.floor(i / cols), n = Math.min(cols, list.length - row * cols);
@@ -200,6 +201,7 @@
   }
   const n2 = (ms, k) => ms.filter(x => x.kind === k).length;
 
+  const count2 = (ms, sep) => [['ts', '2s'], ['ck', 'cheki']].filter(([k]) => n2(ms, k)).map(([k, t]) => `${n2(ms, k)}x ${t}`).join(sep);
   async function build() {
     const list = [...names], {rs, ms, photos} = data();
     if (!rs.length && !ms.length) return {error: 'Tidak ada data untuk pilihan ini.'};
@@ -232,7 +234,7 @@
         scribble(c, x + 235, y + 68, HAND(c, n, x + 235, y + 56, 60, INK, 440));
         pile(c, mine, x + 5, y + 82, 460, ch - 200);
         HAND(c, d.rs.length ? `nonton dia ${d.rs.length}x` : `ketemu dia ${d.ms.length}x`, x + 235, y + ch - 66, 52, RED, 440);
-        HAND(c, `${n2(d.ms, 'ts')}x 2s, ${n2(d.ms, 'ck')}x cheki`, x + 235, y + ch - 20, 42, INK, 440);
+        HAND(c, count2(d.ms, ', '), x + 235, y + ch - 20, 42, INK, 440);
       });
     } else {
       const lines = [];
@@ -243,7 +245,7 @@
       const song = setlist.value ? '' : (tally(rs, r => r.setlist) || [''])[0];
       const dates = rs.map(r => r.date).sort(), first = ms.map(x => x.date).sort()[0];
       if (song && !sets.length) lines.push(`paling sering pas ${song}`);
-      if (list.length && first) lines.push(`pertama ketemu: ${short(first)}`);
+      if (list.length && first) lines.push(`pertama ${[n2(ms, 'ts') && '2s', n2(ms, 'ck') && 'cheki'].filter(Boolean).join('/')}: ${short(first)}`);
       if (setlist.value && dates.length) lines.push(`nontonnya ${short(dates[0])} – ${short(dates[dates.length - 1])}`);
       if (setlist.value) { const seat = (tally(rs, r => r.seat, seatTie) || [''])[0]; if (seat) lines.push(`kursi andalan: ${seat}`); }
       if (!list.length) {
@@ -253,18 +255,18 @@
       const byDate = [...rs].sort((a, b) => a.date.localeCompare(b.date));
       let tix = stubs.checked && !(mapOn && H < 1500) ? [...new Set([byDate[0], byDate[byDate.length - 1]])].filter(Boolean) : [];
       const top = 250;
-      const room = () => H - top - 190 - setsH - lines.length * 52 - (mapOn ? (H > 1500 ? 350 : 260) : 0) - (memo.value.trim() ? 200 : 130) - (tix.length ? 200 : 0);
+      const room = () => H - top - 190 - setsH - lines.length * 52 - (mapOn ? (H > 1500 ? 350 : 230) : 0) - (memo.value.trim() ? 200 : 130) - (tix.length ? 200 : 0);
       if (room() < 380 && sets.length) { sets = []; setsH = 0; more = 0; hidden.push('daftar setlist'); if (song) lines.push(`paling sering pas ${song}`); }
       if (room() < 380 && tix.length) { tix = []; hidden.push('sobekan tiket'); }
       const ph = room();
-      pile(c, chosen, 130, top, W - 160, ph);
+      pile(c, chosen, 130, top, W - 160, ph, H < 1500);
       tix.forEach((r, i) => stub(c, r, tix.length < 2 ? 'TIKETKU' : i ? 'TERAKHIR' : 'PERTAMA', mid + (tix.length < 2 ? 0 : i ? 225 : -225), top + ph + 105, i ? 2.5 : -3));
       let y = top + ph + 115 + (tix.length ? 200 : 0);
       const whom = list.length > 1 ? 'mereka' : 'dia';
       const big = !rs.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${rs.length}x` : `udah ke teater ${rs.length}x`;
       HAND(c, big, mid, y, 96, INK, 860);
       c.font = `700 96px ${CARD_H}`;
-      HAND(c, `${n2(ms, 'ts')}x 2s  ·  ${n2(ms, 'ck')}x cheki`, mid, y + 70, 54, RED);
+      HAND(c, count2(ms, '  ·  '), mid, y + 70, 54, RED);
       y += 130;
       lines.forEach(t => { HAND(c, t, mid, y, 44, INK, 860); y += 52; });
       if (sets.length) {
@@ -277,7 +279,7 @@
       if (mapOn) {
         const counts = {};
         rs.forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
-        const r = H > 1500 ? 9 : 6, g = H > 1500 ? 5 : 3, mh = 10 * (r * 2 + g);
+        const r = H > 1500 ? 9 : 5, g = H > 1500 ? 5 : 2, mh = 10 * (r * 2 + g);
         HAND(c, 'panggung', mid, y - 8, 32, MUTE);
         seatMap(c, mid, y + 6, r, g, counts);
         HAND(c, 'merah = tempat dudukku', mid, y + mh + 42, 38, RED);
@@ -324,7 +326,7 @@
   memo.addEventListener('input', later);
   [who, grid].forEach(n => n.addEventListener('click', later));
   find.addEventListener('input', chips);
-  [mode, extra].forEach(s => s.addEventListener('change', sync));
+  [mode, extra, size].forEach(s => s.addEventListener('change', refresh));
   [year, month, setlist].forEach(s => s.addEventListener('change', refresh));
   make.onclick = card;
 })();
