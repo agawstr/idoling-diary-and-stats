@@ -510,7 +510,7 @@
     const seats = [...rs].sort((a, b) => a.date.localeCompare(b.date));
     const thanks = memo.value.trim() || 'makasih ya';
     const clamp = v => Math.max(0, Math.min(1, v));
-    const EACH = .8, t1 = 1 + chosen.length * EACH + 1, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + 2 : 0), huruf = Array.from(thanks), tKetik = Math.max(1.2, Math.min(2, huruf.length * .06)), end = tEnd + tKetik + 2.2;
+    const EACH = .8, t1 = 1 + chosen.length * EACH + 1, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + .8 : 0), huruf = Array.from(thanks), tKetik = Math.max(1.2, Math.min(2, huruf.length * .06)), end = tEnd + tKetik + 2.2;
     const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
     cv.style.cssText = `width:100%;max-width:${land ? 560 : 280}px;height:auto;border-radius:10px;display:block`;
     const fold = () => { if (land) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(956, 0, 8, H); } };
