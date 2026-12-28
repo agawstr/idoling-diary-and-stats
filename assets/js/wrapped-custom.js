@@ -510,7 +510,7 @@
     const seats = [...rs].sort((a, b) => a.date.localeCompare(b.date));
     const thanks = memo.value.trim() || 'makasih ya';
     const clamp = v => Math.max(0, Math.min(1, v));
-    const EACH = .8, t1 = 1 + chosen.length * EACH + 1, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + 2 : 0), end = tEnd + 3.8;
+    const EACH = .8, t1 = 1 + chosen.length * EACH + 1, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + 2 : 0), huruf = Array.from(thanks), tKetik = Math.max(1.2, Math.min(2, huruf.length * .06)), end = tEnd + tKetik + 2.2;
     const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
     cv.style.cssText = `width:100%;max-width:${land ? 560 : 280}px;height:auto;border-radius:10px;display:block`;
     const fold = () => { if (land) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(956, 0, 8, H); } };
@@ -530,23 +530,21 @@
         c.restore();
       });
       c.globalAlpha = 1;
-      const tKanan = land ? 1 : t1; // landscape: halaman kanan masuk bareng foto pertama
-      if (t < tKanan) return;
-      const tHitung = t1 + (land ? .2 : .6); // hitungan mulai setelah foto nempel (tegak: setelah halaman bergeser)
+      if (t < t1) return;
       const slide = land ? 0 : Math.pow(1 - clamp((t - t1) / .7), 3); // tegak: halaman baru menggeser dari kanan
       c.save(); c.translate(slide * W, 0);
       if (!land) paper(c, W, H);
-      const muncul = (mulai, lama = .5) => c.globalAlpha = clamp((t - mulai) / lama); // bagian kanan masuk pelan, berurutan
-      const p = clamp((t - tHitung - .2) / 2.4), n = Math.round(p * seats.length), counts = {};
+      const muncul = (mulai, lama = .8) => c.globalAlpha = clamp((t - mulai) / lama); // bagian kanan masuk pelan, berurutan
+      const p = clamp((t - t1 - .5) / 2.4), n = Math.round(p * seats.length), counts = {};
       seats.slice(0, n).forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
       const whom = list.length > 1 ? 'mereka' : 'dia';
       const head = !seats.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${n}x` : `udah ke teater ${n}x`;
-      muncul(seats.length ? tHitung : tKanan, .3); // baru tampil saat mulai menghitung, jadi "0x" nggak nongkrong
+      muncul(t1);
       HAND(c, head, right, at.big, 96, INK, 860);
-      muncul(tKanan + .15);
+      muncul(t1 + .2);
       HAND(c, count2(ms, '  ·  '), right, at.count, 56, RED, 860);
       if (seats.length) {
-        muncul(tKanan);
+        muncul(t1 + .4);
         HAND(c, 'panggung', right, at.stage, 40, MUTE);
         seatMap(c, right, at.map, land ? (sets.length ? 9 : 10) : H > 1500 ? 11 : 9, land || H < 1500 ? 4 : 5, counts);
       }
@@ -562,8 +560,12 @@
         });
         if (rest) HAND(c, `+ ${rest} setlist lagi`, right, at.row + Math.ceil(sets.length / 2) * at.step, 34, MUTE);
       }
+      // catatan penutup diketik; ukuran dan titik mulai dihitung dari kalimat utuh supaya teksnya tidak geser
+      c.globalAlpha = 0;
+      const lebar = HAND(c, thanks, right, at.thanks, 88, RED, 840);
+      c.globalAlpha = 1; c.textAlign = 'left';
+      c.fillText(huruf.slice(0, Math.round(clamp((t - tEnd) / tKetik) * huruf.length)).join(''), right - lebar / 2, at.thanks);
       c.globalAlpha = clamp((t - tEnd) / .8);
-      HAND(c, thanks, right, at.thanks, 88, RED, 840);
       if (brand.checked) HAND(c, `— ${document.querySelector('h1').textContent}`, W - 44, H - 40, 34, MUTE, 800, 'right');
       c.restore();
     }
