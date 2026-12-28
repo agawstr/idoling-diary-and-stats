@@ -489,8 +489,12 @@
     const cols = land ? Math.min(3, chosen.length) : chosen.length < 3 ? 1 : 2, rows = Math.ceil(chosen.length / cols);
     const area = land ? {y: 240, w: 800, h: 800} : {y: 270, w: 900, h: H - (H > 1500 ? 540 : 300)};
     const cw = area.w / cols, ch = Math.min(area.h / rows, 760);
-    // posisi teks dan denah: halaman kanan (landscape) atau halaman kedua (tegak)
-    const at = land ? {big: 190, count: 275, stage: 385, map: 415, thanks: 860} : H > 1500 ? {big: 480, count: 570, stage: 720, map: 750, thanks: 1320} : {big: 300, count: 390, stage: 510, map: 540, thanks: 1090};
+    // setlist yang ditonton, sama seperti di kartu: maksimal 6, dua kolom
+    const allSets = songs.checked && !setlist.value ? countSets(rs) : [], sets = allSets.slice(0, 6), rest = allSets.length - sets.length;
+    // posisi teks dan denah: halaman kanan (landscape) atau halaman kedua (tegak); ada dua susunan, dengan dan tanpa daftar setlist
+    const at = sets.length
+      ? land ? {big: 140, count: 210, head: 290, row: 355, step: 72, stage: 610, map: 630, thanks: 960} : H > 1500 ? {big: 330, count: 420, head: 540, row: 620, step: 96, stage: 960, map: 990, thanks: 1480} : {big: 190, count: 265, head: 350, row: 415, step: 76, stage: 680, map: 700, thanks: 1120}
+      : land ? {big: 190, count: 275, stage: 385, map: 415, thanks: 860} : H > 1500 ? {big: 480, count: 570, stage: 720, map: 750, thanks: 1320} : {big: 300, count: 390, stage: 510, map: 540, thanks: 1090};
     // tiap foto digambar sekali di kanvas sendiri (pudar dan berwarna), lalu tinggal ditumpuk
     const big = Math.min((land ? 800 : 940) / cw, (land ? 940 : H * .68) / ch); // ukuran saat disorot
     const bw = cw * big, bh = ch * big;
@@ -508,9 +512,12 @@
     const seats = [...rs].sort((a, b) => a.date.localeCompare(b.date));
     const thanks = memo.value.trim() || 'makasih ya';
     const clamp = v => Math.max(0, Math.min(1, v));
-    // rangkuman setlist yang sudah diisi tampil satu per satu sebelum ucapan penutup
-    const recap = countSets(rs).map(([set]) => [set, (sums[sumKey(set)] || '').trim()]).filter(x => x[1]).slice(0, 6);
-    const EACH = 1.8, t1 = 1 + chosen.length * EACH + .8, tSum = t1 + 3.4, tEnd = tSum + recap.length * 1.6, end = tEnd + 3.8;
+    // hanya foto pertama dan terakhir yang disorot; yang di tengah langsung ditempel cepat
+    const spot = i => i === 0 || i === chosen.length - 1;
+    const starts = [];
+    let clock = 1;
+    chosen.forEach((p, i) => { starts.push(clock); clock += spot(i) ? 1.8 : .6; });
+    const t1 = clock + .8, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + 2 : 0), end = tEnd + 3.8;
     const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
     cv.style.cssText = `width:100%;max-width:${land ? 560 : 280}px;height:auto;border-radius:10px;display:block`;
     const fold = () => { if (land) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(956, 0, 8, H); } };
@@ -521,15 +528,15 @@
       scribble(c, mid, 172, HAND(c, title, mid, 152, 120, INK, 880));
       HAND(c, period, mid, 232, 48, RED, 880);
       cards.forEach((k, i) => {
-        const sec = t - 1 - i * EACH;
+        const sec = t - starts[i];
         if (sec <= 0) return;
-        const m = clamp((sec - 1.25) / .5), e = m * m * (3 - 2 * m); // dari tengah layar ke tempatnya
+        const m = spot(i) ? clamp((sec - 1.25) / .5) : 1, e = m * m * (3 - 2 * m); // dari tengah layar ke tempatnya
         const z = (1 + .08 * (1 - clamp(sec / .25))) * (1 - e) + e / big;
         c.save();
         if (m < 1) { c.globalAlpha = .45 * clamp(sec / .2) * (1 - e); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); }
         c.translate(W / 2 + (k.x - W / 2) * e, H / 2 + (k.y - H / 2) * e); c.scale(z, z);
         c.globalAlpha = clamp(sec / .2); c.drawImage(k.pale, -k.pale.width / 2, -k.pale.height / 2);
-        c.globalAlpha = clamp((sec - .3) / .8); c.drawImage(k.full, -k.full.width / 2, -k.full.height / 2);
+        c.globalAlpha = spot(i) ? clamp((sec - .3) / .8) : clamp((sec - .15) / .4); c.drawImage(k.full, -k.full.width / 2, -k.full.height / 2);
         c.restore();
       });
       c.globalAlpha = 1;
@@ -545,14 +552,18 @@
       HAND(c, count2(ms, '  ·  '), right, at.count, 56, RED, 860);
       if (seats.length) {
         HAND(c, 'panggung', right, at.stage, 40, MUTE);
-        seatMap(c, right, at.map, land ? 10 : 11, land ? 4 : 5, counts);
+        seatMap(c, right, at.map, land ? (sets.length ? 9 : 10) : H > 1500 ? 11 : 9, land || H < 1500 ? 4 : 5, counts);
       }
-      const j = Math.floor((t - tSum) / 1.6);
-      if (j >= 0 && j < recap.length) {
-        const q = t - tSum - j * 1.6;
-        c.globalAlpha = Math.min(clamp(q / .25), clamp((1.6 - q) / .25));
-        HAND(c, recap[j][0], right, at.thanks - 40, 52, INK, 840);
-        HAND(c, recap[j][1], right, at.thanks + 35, 58, MUTE, 840);
+      if (sets.length) {
+        c.globalAlpha = clamp((t - tSum) / .4);
+        scribble(c, right, at.head + 14, HAND(c, 'setlist yang udah ditonton', right, at.head, 46, RED, 840));
+        sets.forEach(([name, num], i) => {
+          c.globalAlpha = clamp((t - tSum - .3 - i * .45) / .35);
+          const x = i % 2 ? right + 20 : right - 424, sy = at.row + Math.floor(i / 2) * at.step, sum = (sums[sumKey(name)] || '').trim();
+          HAND(c, `✓ ${name} (${num}x)`, x, sy, 42, INK, 420, 'left');
+          if (sum) HAND(c, sum, x + 36, sy + 34, 32, MUTE, 390, 'left');
+        });
+        if (rest) HAND(c, `+ ${rest} setlist lagi`, right, at.row + Math.ceil(sets.length / 2) * at.step, 34, MUTE);
       }
       c.globalAlpha = clamp((t - tEnd) / .8);
       HAND(c, thanks, right, at.thanks, 88, RED, 840);
