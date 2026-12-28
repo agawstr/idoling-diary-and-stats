@@ -493,7 +493,7 @@
     const allSets = songs.checked && !setlist.value ? countSets(rs) : [], sets = allSets.slice(0, 6), rest = allSets.length - sets.length;
     // posisi teks dan denah: halaman kanan (landscape) atau halaman kedua (tegak); ada dua susunan, dengan dan tanpa daftar setlist
     const at = sets.length
-      ? land ? {big: 140, count: 210, stage: 300, map: 320, head: 650, row: 715, step: 76, thanks: 975} : H > 1500 ? {big: 330, count: 420, stage: 540, map: 570, head: 970, row: 1050, step: 96, thanks: 1480} : {big: 190, count: 265, stage: 350, map: 370, head: 690, row: 755, step: 76, thanks: 1120}
+      ? land ? {big: 140, count: 210, stage: 300, map: 320, head: 650, row: 715, step: 76, thanks: 998} : H > 1500 ? {big: 330, count: 420, stage: 540, map: 570, head: 970, row: 1050, step: 96, thanks: 1480} : {big: 190, count: 265, stage: 350, map: 370, head: 690, row: 755, step: 76, thanks: 1120}
       : land ? {big: 190, count: 275, stage: 385, map: 415, thanks: 860} : H > 1500 ? {big: 480, count: 570, stage: 720, map: 750, thanks: 1320} : {big: 300, count: 390, stage: 510, map: 540, thanks: 1090};
     // tiap foto digambar sekali di kanvas sendiri (pudar dan berwarna), lalu tinggal ditumpuk
     const cards = chosen.map((p, i) => {
@@ -556,7 +556,7 @@
           c.globalAlpha = clamp((t - tSum - .3 - i * .45) / .35);
           const x = i % 2 ? right + 20 : right - 424, sy = at.row + Math.floor(i / 2) * at.step, sum = (sums[sumKey(name)] || '').trim();
           HAND(c, `✓ ${name} (${num}x)`, x, sy, 42, INK, 420, 'left');
-          if (sum) HAND(c, sum, x + 36, sy + 36, 36, INK, 390, 'left');
+          if (sum) { c.save(); c.globalAlpha *= .72; HAND(c, sum, x + 36, sy + 36, 36, INK, 390, 'left'); c.restore(); } // sedikit lebih muda dari judulnya
         });
         if (rest) HAND(c, `+ ${rest} setlist lagi`, right, at.row + Math.ceil(sets.length / 2) * at.step, 34, MUTE);
       }
