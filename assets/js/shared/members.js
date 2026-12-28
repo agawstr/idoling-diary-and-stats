@@ -3,6 +3,16 @@
    (satu lingkup global yang sama); urutan muat ada di index.html dan admin.html dan diperiksa oleh scripts/check_assets.py. */
 // ================= Statistik per member =================
 // Semua pertemuan (2-Shot + Chekicha, termasuk sesi lepas) dengan satu member, dari seluruh data (tidak terpengaruh filter).
+// 2-Shot dari tiket/event (terpakai + ada foto). Yang sudah tercatat di Solo (member + tanggal sama) tidak dihitung lagi, satu lawan satu.
+function eventShots() {
+  const dup = {};
+  solo.forEach(w => { if (w.kind === 'ts') { const k = w.member + '|' + w.date; dup[k] = (dup[k] || 0) + 1; } });
+  return tickets.filter(t => {
+    if (t.type === 'SHOW' || !(t.used > 0) || !t.member || !t.photo) return false;
+    const k = t.member + '|' + t.date;
+    return dup[k] ? (dup[k]--, false) : true;
+  });
+}
 function memberStats(name) {
   const m = {name, ts: 0, ck: 0, shows: [], solo: 0, ev: 0, dates: [], photos: []};
   records.forEach(r => {
@@ -15,6 +25,9 @@ function memberStats(name) {
     m[w.kind]++; m.solo++; m.dates.push(w.date);
     if (w.photo) m.photos.push({src: w.photo, date: w.date, label: w.kind === 'ts' ? '2-Shot' : 'Chekicha', setlist: w.setlist || 'Di luar show'});
     if (w.setlist) m.shows.push({setlist: w.setlist, seat: '', date: w.date, solo: 1});
+  });
+  eventShots().filter(t => t.member === name).forEach(t => {
+    m.ts++; m.dates.push(t.date); m.photos.push({src: t.photo, date: t.date, label: '2-Shot', setlist: t.name});
   });
   m.ev = tickets.filter(t => t.type !== 'SHOW' && t.used > 0 && t.member === name).length;
   // kemunculan: show tempat dia tampil (lineup) ATAU bertemu 2-Shot/Chekicha; hanya show asli (bukan sesi lepas)
@@ -40,6 +53,7 @@ function memberNames() {
     new Set([...(r.lineup || [])].filter(n => names.has(n))).forEach(n => app[n]--); // yang ada di lineup DAN bertemu dihitung sekali
   });
   solo.forEach(w => { if (w.member) met[w.member] = (met[w.member] || 0) + 1; });
+  eventShots().forEach(t => met[t.member] = (met[t.member] || 0) + 1);
   const all = new Set([...Object.keys(app), ...Object.keys(met)]);
   return [...all].map(n => [n, hasLineup ? (app[n] || met[n] || 0) : (met[n] || 0), met[n] || 0]); // [nama, angka utama, berapa kali bertemu (2-Shot/Chekicha/sesi lepas)]
 }
@@ -49,6 +63,7 @@ function memberAvatars() {
   const put = (n, src, date) => { if (n && src && (!av[n] || date > av[n].date)) av[n] = {src, date: date || ''}; };
   records.forEach(r => extras(r).forEach(e => put(e.member, e.photo, r.date)));
   solo.forEach(w => put(w.member, w.photo, w.date));
+  eventShots().forEach(t => put(t.member, t.photo, t.date));
   return av;
 }
 const memInit = n => (String(n).trim().match(/[A-Za-z0-9\u00C0-\uFFFF]/) || ['?'])[0].toUpperCase();
