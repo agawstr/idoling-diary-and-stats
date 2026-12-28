@@ -280,8 +280,16 @@
     if (own && !side) chosen.push({img: own, label: 'tiketku'});
     const title = !list.length ? (setlist.value || 'catatan ngidol') : list.length === 1 ? list[0] : side ? 'oshi-ku' : list.map(n => n.split(' ')[0]).join(' + ');
     scribble(c, mid, 160, HAND(c, title, mid, 140, 132, INK, land ? 780 : 880));
-    const subW = HAND(c, setlist.value && list.length ? `pas ${setlist.value}, ${period}` : period, mid, 218, 48, RED);
-    if (list.length === 1) stamp(c, badge(list[0]), mid + subW / 2 + 24, 208, land ? 940 : W - 24);
+    // periode + cap trainee dipusatkan sebagai satu kelompok di bawah nama
+    const sub = setlist.value && list.length ? `pas ${setlist.value}, ${period}` : period;
+    const tag = list.length === 1 ? badge(list[0]) : '';
+    c.font = `700 32px ${CARD_H}`;
+    const tagW = tag ? c.measureText(tag).width + 30 : 0, gap = tag ? 24 : 0;
+    let fs = 48;
+    do c.font = `700 ${fs}px ${CARD_H}`; while (c.measureText(sub).width > 900 - tagW - gap && (fs -= 2) > 20);
+    const subW = c.measureText(sub).width, left = mid - (subW + gap + tagW) / 2;
+    HAND(c, sub, left, 218, fs, RED, 900, 'left');
+    stamp(c, tag, left + subW + gap, 208, W - 24);
     const mapOn = map.checked && !side && rs.length > 0, paid = price.checked ? rs.reduce((a, r) => a + (r.harga || 0), 0) : 0;
     if (side) {
       const rows = list.length > 2 ? 2 : 1, ch = (H - 250 - 170) / rows;
