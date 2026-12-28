@@ -461,4 +461,105 @@
   // rangkuman berubah karena Restore: baca ulang
   window.addEventListener('wrapped-sums', () => { loadSums(); if (box.open) { summaries(); later(); } });
   make.onclick = card;
+  // ---------- Video ucapan makasih: foto "tercuci" satu per satu, lalu halaman denah kursi ----------
+  const vbtn = el('button', {type: 'button', className: 'btn', textContent: 'Buat video (±16 dtk)'}), vout = el('div', {});
+  make.after(vbtn, vout);
+  // versi pudar seperti cetakan instan yang belum muncul warnanya
+  function faded(im) {
+    const cv = el('canvas', {width: im.width, height: im.height}), c = cv.getContext('2d');
+    c.drawImage(im, 0, 0);
+    const d = c.getImageData(0, 0, im.width, im.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = 150 + (a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11) * .4;
+    c.putImageData(d, 0, 0);
+    return cv;
+  }
+  async function video() {
+    const type = window.MediaRecorder && ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    if (!type) return alert('Browser ini belum bisa merekam video. Coba Chrome atau Safari terbaru.');
+    const list = [...names], {rs, ms, photos} = data();
+    const chosen = (await Promise.all(photos.filter(p => picked.has(p.photo)).map(async p => {
+      const im = await load(p.photo);
+      return {...p, img: im && p.kind === 'ck' && !p.ev ? noDate(im) : im};
+    }))).filter(p => p.img).sort((a, b) => a.date.localeCompare(b.date)); // dari yang terlama
+    if (!chosen.length) return alert('Pilih foto dulu.');
+    await cardFonts();
+    await document.fonts.load('700 40px Caveat').catch(() => {});
+    useTheme(theme.value);
+    const W = 1080, H = 1920, mid = 584;
+    const cols = chosen.length < 3 ? 1 : 2, rows = Math.ceil(chosen.length / cols), cw = 900 / cols, ch = Math.min(1380 / rows, 760);
+    // tiap foto digambar sekali di kanvas sendiri (pudar dan berwarna), lalu tinggal ditumpuk
+    const cards = chosen.map((p, i) => {
+      const draw = img => {
+        const cv = el('canvas', {width: Math.ceil(cw + 80), height: Math.ceil(ch + 80)});
+        photo(cv.getContext('2d'), {...p, img}, cv.width / 2, cv.height / 2, cw * .93, ch * .9, [-4, 3, -2, 4, -3, 2][i % 6]);
+        return cv;
+      };
+      const n = Math.min(cols, chosen.length - Math.floor(i / cols) * cols);
+      return {pale: draw(faded(p.img)), full: draw(p.img), x: mid + (i % cols - (n - 1) / 2) * cw, y: 300 + (1380 - rows * ch) / 2 + (Math.floor(i / cols) + .5) * ch};
+    });
+    const period = !year.value ? 'dari awal sampai sekarang' : month.value ? `${month.selectedOptions[0].text.toLowerCase()} ${year.value}` : `selama ${year.value}`;
+    const title = !list.length ? 'catatan ngidol' : list.map(n => list.length > 1 ? n.split(' ')[0] : n).join(' + ');
+    const seats = [...rs].sort((a, b) => a.date.localeCompare(b.date));
+    const thanks = memo.value.trim() || 'makasih ya';
+    const clamp = v => Math.max(0, Math.min(1, v));
+    const t1 = 1 + chosen.length * 1.5 + 1, end = t1 + 5.5;
+    const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
+    cv.style.cssText = 'width:100%;max-width:280px;height:auto;border-radius:10px;display:block';
+    function frame(t) {
+      c.globalAlpha = 1;
+      paper(c, W, H);
+      c.globalAlpha = clamp(t / .6);
+      scribble(c, mid, 172, HAND(c, title, mid, 152, 120, INK, 880));
+      HAND(c, period, mid, 232, 48, RED, 880);
+      cards.forEach((k, i) => {
+        const s = t - 1 - i * 1.5;
+        if (s <= 0) return;
+        const z = 1 + .15 * (1 - clamp(s / .25)); // "plek" saat ditempel
+        c.save(); c.translate(k.x, k.y); c.scale(z, z);
+        c.globalAlpha = clamp(s / .2); c.drawImage(k.pale, -k.pale.width / 2, -k.pale.height / 2);
+        c.globalAlpha = clamp((s - .35) / 1.1); c.drawImage(k.full, -k.full.width / 2, -k.full.height / 2);
+        c.restore();
+      });
+      c.globalAlpha = 1;
+      if (t < t1) return;
+      const slide = Math.pow(1 - clamp((t - t1) / .7), 3); // halaman baru menggeser dari kanan
+      c.save(); c.translate(slide * W, 0);
+      paper(c, W, H);
+      const p = clamp((t - t1 - .8) / 2.4), n = Math.round(p * seats.length), counts = {};
+      seats.slice(0, n).forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
+      const whom = list.length > 1 ? 'mereka' : 'dia';
+      const big = !seats.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${n}x` : `udah ke teater ${n}x`;
+      HAND(c, big, mid, 480, 96, INK, 880);
+      HAND(c, count2(ms, '  ·  '), mid, 570, 56, RED, 880);
+      if (seats.length) {
+        HAND(c, 'panggung', mid, 720, 40, MUTE);
+        seatMap(c, mid, 750, 11, 5, counts);
+      }
+      c.globalAlpha = clamp((t - t1 - 3.4) / .8);
+      HAND(c, thanks, mid, 1320, 88, RED, 880);
+      if (brand.checked) HAND(c, `— ${document.querySelector('h1').textContent}`, W - 44, H - 40, 34, MUTE, 800, 'right');
+      c.restore();
+    }
+    frame(0);
+    vbtn.disabled = true; vbtn.textContent = 'Merekam… jangan pindah tab';
+    vout.replaceChildren(cv);
+    try {
+      const stream = cv.captureStream(30), rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 8e6}), parts = [];
+      rec.ondataavailable = e => e.data.size && parts.push(e.data);
+      const stopped = new Promise(ok => rec.onstop = ok);
+      rec.start();
+      await new Promise(ok => {
+        let t0;
+        const tick = now => { t0 ??= now; const t = (now - t0) / 1000; frame(Math.min(t, end)); t < end ? requestAnimationFrame(tick) : ok(); };
+        requestAnimationFrame(tick);
+      });
+      rec.stop(); await stopped;
+      stream.getTracks().forEach(x => x.stop());
+      const ext = type.includes('mp4') ? 'mp4' : 'webm', url = URL.createObjectURL(new Blob(parts, {type: type.split(';')[0]}));
+      const player = el('video', {src: url, controls: true, playsInline: true});
+      player.style.cssText = cv.style.cssText;
+      vout.replaceChildren(player, el('a', {href: url, download: `makasih-${list.join('-').toLowerCase().replace(/\s+/g, '-') || 'semua'}.${ext}`, className: 'btn main', textContent: `Unduh video (.${ext})`}));
+    } finally { vbtn.disabled = false; vbtn.textContent = 'Buat video (±16 dtk)'; }
+  }
+  vbtn.onclick = video;
 })();
