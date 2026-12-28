@@ -210,7 +210,7 @@
     const colors = ['#efe9dc', '#efb4cf', '#a9d49a', '#86cbea'];
     const show = tickets.find(t => t.type === 'SHOW' && t.date === r.date && t.name === r.setlist);
     const w = 420, h = 172;
-    c.save(); c.translate(cx, cy); c.rotate(tilt * Math.PI / 180);
+    c.save(); c.translate(cx, cy); c.rotate(tilt * Math.PI / 180); c.scale(.82, .82); // sobekan dikecilkan supaya foto lebih lega
     c.shadowColor = 'rgba(60,40,20,.35)'; c.shadowBlur = 12; c.shadowOffsetY = 6;
     c.fillStyle = colors[[...r.setlist].reduce((a, ch) => a + ch.charCodeAt(0), 0) % colors.length];
     c.fillRect(-w / 2, -h / 2, w, h);
@@ -283,21 +283,22 @@
       }
       const byDate = [...rs].sort((a, b) => a.date.localeCompare(b.date));
       let tix = stubs.checked && !(mapOn && H < 1500) ? [...new Set([byDate[0], byDate[byDate.length - 1]])].filter(Boolean) : [];
-      const top = 250;
-      const room = () => H - top - 190 - setsH - lines.length * 52 - (mapOn ? (H > 1500 ? 350 : 230) : 0) - (memo.value.trim() ? 200 : 130) - (tix.length ? 200 : 0);
+      const top = 250, tall = H > 1500;
+      const tixH = 165, statH = tall ? 170 : 190, lineH = tall ? 48 : 52; // Story: teks dirapatkan
+      const room = () => H - top - statH - setsH - lines.length * lineH - (mapOn ? (H > 1500 ? 350 : 230) : 0) - (memo.value.trim() ? 200 : 130) - (tix.length ? tixH : 0);
       if (room() < minPh && sets.length) { sets = []; setsH = 0; more = 0; hidden.push('daftar setlist'); if (song) lines.push(`paling sering pas ${song}`); }
       if (room() < minPh && tix.length) { tix = []; hidden.push('sobekan tiket'); }
       const ph = room();
       pile(c, chosen, 130, top, W - 160, ph, H < 1500);
-      tix.forEach((r, i) => stub(c, r, tix.length < 2 ? 'TIKETKU' : i ? 'TERAKHIR' : 'PERTAMA', mid + (tix.length < 2 ? 0 : i ? 225 : -225), top + ph + 105, i ? 2.5 : -3));
-      let y = top + ph + 115 + (tix.length ? 200 : 0);
+      tix.forEach((r, i) => stub(c, r, tix.length < 2 ? 'TIKETKU' : i ? 'TERAKHIR' : 'PERTAMA', mid + (tix.length < 2 ? 0 : i ? 195 : -195), top + ph + 88, i ? 2.5 : -3));
+      let y = top + ph + (tall ? 100 : 115) + (tix.length ? tixH : 0);
       const whom = list.length > 1 ? 'mereka' : 'dia';
       const big = !rs.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${rs.length}x` : `udah ke teater ${rs.length}x`;
-      HAND(c, big, mid, y, 96, INK, 860);
+      HAND(c, big, mid, y, tall ? 80 : 96, INK, 860);
       c.font = `700 96px ${CARD_H}`;
-      HAND(c, count2(ms, '  ·  '), mid, y + 70, 54, RED);
-      y += 130;
-      lines.forEach(t => { HAND(c, t, mid, y, 44, INK, 860); y += 52; });
+      HAND(c, count2(ms, '  ·  '), mid, y + (tall ? 60 : 70), tall ? 46 : 54, RED);
+      y += tall ? 112 : 130;
+      lines.forEach(t => { HAND(c, t, mid, y, tall ? 40 : 44, INK, 860); y += lineH; });
       if (sets.length) {
         scribble(c, mid, y + 14, HAND(c, 'setlist yang udah ditonton', mid, y, 44, RED, 860));
         y += 56;
