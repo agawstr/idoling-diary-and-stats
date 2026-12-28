@@ -462,7 +462,7 @@
   window.addEventListener('wrapped-sums', () => { loadSums(); if (box.open) { summaries(); later(); } });
   make.onclick = card;
   // ---------- Video ucapan makasih: foto "tercuci" satu per satu, lalu halaman denah kursi ----------
-  const vbtn = el('button', {type: 'button', className: 'btn', textContent: 'Buat video (±16 dtk)'}), vout = el('div', {});
+  const vbtn = el('button', {type: 'button', className: 'btn', textContent: 'Buat video'}), vout = el('div', {});
   make.after(vbtn, vout);
   // versi pudar seperti cetakan instan yang belum muncul warnanya
   function faded(im) {
@@ -492,10 +492,12 @@
     // posisi teks dan denah: halaman kanan (landscape) atau halaman kedua (tegak)
     const at = land ? {big: 190, count: 275, stage: 385, map: 415, thanks: 860} : H > 1500 ? {big: 480, count: 570, stage: 720, map: 750, thanks: 1320} : {big: 300, count: 390, stage: 510, map: 540, thanks: 1090};
     // tiap foto digambar sekali di kanvas sendiri (pudar dan berwarna), lalu tinggal ditumpuk
+    const big = Math.min((land ? 800 : 940) / cw, (land ? 940 : H * .68) / ch); // ukuran saat disorot
+    const bw = cw * big, bh = ch * big;
     const cards = chosen.map((p, i) => {
       const draw = img => {
-        const cv = el('canvas', {width: Math.ceil(cw + 80), height: Math.ceil(ch + 80)});
-        photo(cv.getContext('2d'), {...p, img}, cv.width / 2, cv.height / 2, cw * .93, ch * .9, [-4, 3, -2, 4, -3, 2][i % 6]);
+        const cv = el('canvas', {width: Math.ceil(bw + 80), height: Math.ceil(bh + 80)});
+        photo(cv.getContext('2d'), {...p, img}, cv.width / 2, cv.height / 2, bw * .93, bh * .9, [-4, 3, -2, 4, -3, 2][i % 6]);
         return cv;
       };
       const n = Math.min(cols, chosen.length - Math.floor(i / cols) * cols);
@@ -506,7 +508,9 @@
     const seats = [...rs].sort((a, b) => a.date.localeCompare(b.date));
     const thanks = memo.value.trim() || 'makasih ya';
     const clamp = v => Math.max(0, Math.min(1, v));
-    const t1 = 1 + chosen.length * 1.5 + 1, end = t1 + 5.5;
+    // rangkuman setlist yang sudah diisi tampil satu per satu sebelum ucapan penutup
+    const recap = countSets(rs).map(([set]) => [set, (sums[sumKey(set)] || '').trim()]).filter(x => x[1]).slice(0, 6);
+    const EACH = 1.8, t1 = 1 + chosen.length * EACH + .8, tSum = t1 + 3.4, tEnd = tSum + recap.length * 1.6, end = tEnd + 3.8;
     const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
     cv.style.cssText = `width:100%;max-width:${land ? 560 : 280}px;height:auto;border-radius:10px;display:block`;
     const fold = () => { if (land) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(956, 0, 8, H); } };
@@ -517,12 +521,15 @@
       scribble(c, mid, 172, HAND(c, title, mid, 152, 120, INK, 880));
       HAND(c, period, mid, 232, 48, RED, 880);
       cards.forEach((k, i) => {
-        const s = t - 1 - i * 1.5;
-        if (s <= 0) return;
-        const z = 1 + .15 * (1 - clamp(s / .25)); // "plek" saat ditempel
-        c.save(); c.translate(k.x, k.y); c.scale(z, z);
-        c.globalAlpha = clamp(s / .2); c.drawImage(k.pale, -k.pale.width / 2, -k.pale.height / 2);
-        c.globalAlpha = clamp((s - .35) / 1.1); c.drawImage(k.full, -k.full.width / 2, -k.full.height / 2);
+        const sec = t - 1 - i * EACH;
+        if (sec <= 0) return;
+        const m = clamp((sec - 1.25) / .5), e = m * m * (3 - 2 * m); // dari tengah layar ke tempatnya
+        const z = (1 + .08 * (1 - clamp(sec / .25))) * (1 - e) + e / big;
+        c.save();
+        if (m < 1) { c.globalAlpha = .45 * clamp(sec / .2) * (1 - e); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); }
+        c.translate(W / 2 + (k.x - W / 2) * e, H / 2 + (k.y - H / 2) * e); c.scale(z, z);
+        c.globalAlpha = clamp(sec / .2); c.drawImage(k.pale, -k.pale.width / 2, -k.pale.height / 2);
+        c.globalAlpha = clamp((sec - .3) / .8); c.drawImage(k.full, -k.full.width / 2, -k.full.height / 2);
         c.restore();
       });
       c.globalAlpha = 1;
@@ -533,14 +540,21 @@
       const p = clamp((t - t1 - .8) / 2.4), n = Math.round(p * seats.length), counts = {};
       seats.slice(0, n).forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
       const whom = list.length > 1 ? 'mereka' : 'dia';
-      const big = !seats.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${n}x` : `udah ke teater ${n}x`;
-      HAND(c, big, right, at.big, 96, INK, 860);
+      const head = !seats.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${n}x` : `udah ke teater ${n}x`;
+      HAND(c, head, right, at.big, 96, INK, 860);
       HAND(c, count2(ms, '  ·  '), right, at.count, 56, RED, 860);
       if (seats.length) {
         HAND(c, 'panggung', right, at.stage, 40, MUTE);
         seatMap(c, right, at.map, land ? 10 : 11, land ? 4 : 5, counts);
       }
-      c.globalAlpha = clamp((t - t1 - 3.4) / .8);
+      const j = Math.floor((t - tSum) / 1.6);
+      if (j >= 0 && j < recap.length) {
+        const q = t - tSum - j * 1.6;
+        c.globalAlpha = Math.min(clamp(q / .25), clamp((1.6 - q) / .25));
+        HAND(c, recap[j][0], right, at.thanks - 40, 52, INK, 840);
+        HAND(c, recap[j][1], right, at.thanks + 35, 58, MUTE, 840);
+      }
+      c.globalAlpha = clamp((t - tEnd) / .8);
       HAND(c, thanks, right, at.thanks, 88, RED, 840);
       if (brand.checked) HAND(c, `— ${document.querySelector('h1').textContent}`, W - 44, H - 40, 34, MUTE, 800, 'right');
       c.restore();
@@ -564,7 +578,7 @@
       const player = el('video', {src: url, controls: true, playsInline: true});
       player.style.cssText = cv.style.cssText;
       vout.replaceChildren(player, el('a', {href: url, download: `makasih-${list.join('-').toLowerCase().replace(/\s+/g, '-') || 'semua'}.${ext}`, className: 'btn main', textContent: `Unduh video (.${ext})`}));
-    } finally { vbtn.disabled = false; vbtn.textContent = 'Buat video (±16 dtk)'; }
+    } finally { vbtn.disabled = false; vbtn.textContent = 'Buat video'; }
   }
   vbtn.onclick = video;
 })();
