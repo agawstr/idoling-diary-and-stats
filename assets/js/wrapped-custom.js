@@ -493,15 +493,13 @@
     const allSets = songs.checked && !setlist.value ? countSets(rs) : [], sets = allSets.slice(0, 6), rest = allSets.length - sets.length;
     // posisi teks dan denah: halaman kanan (landscape) atau halaman kedua (tegak); ada dua susunan, dengan dan tanpa daftar setlist
     const at = sets.length
-      ? land ? {big: 140, count: 210, head: 290, row: 355, step: 72, stage: 610, map: 630, thanks: 960} : H > 1500 ? {big: 330, count: 420, head: 540, row: 620, step: 96, stage: 960, map: 990, thanks: 1480} : {big: 190, count: 265, head: 350, row: 415, step: 76, stage: 680, map: 700, thanks: 1120}
+      ? land ? {big: 140, count: 210, stage: 300, map: 320, head: 650, row: 715, step: 76, thanks: 975} : H > 1500 ? {big: 330, count: 420, stage: 540, map: 570, head: 970, row: 1050, step: 96, thanks: 1480} : {big: 190, count: 265, stage: 350, map: 370, head: 690, row: 755, step: 76, thanks: 1120}
       : land ? {big: 190, count: 275, stage: 385, map: 415, thanks: 860} : H > 1500 ? {big: 480, count: 570, stage: 720, map: 750, thanks: 1320} : {big: 300, count: 390, stage: 510, map: 540, thanks: 1090};
     // tiap foto digambar sekali di kanvas sendiri (pudar dan berwarna), lalu tinggal ditumpuk
-    const big = Math.min((land ? 800 : 940) / cw, (land ? 940 : H * .68) / ch); // ukuran saat disorot
-    const bw = cw * big, bh = ch * big;
     const cards = chosen.map((p, i) => {
       const draw = img => {
-        const cv = el('canvas', {width: Math.ceil(bw + 80), height: Math.ceil(bh + 80)});
-        photo(cv.getContext('2d'), {...p, img}, cv.width / 2, cv.height / 2, bw * .93, bh * .9, [-4, 3, -2, 4, -3, 2][i % 6]);
+        const cv = el('canvas', {width: Math.ceil(cw + 80), height: Math.ceil(ch + 80)});
+        photo(cv.getContext('2d'), {...p, img}, cv.width / 2, cv.height / 2, cw * .93, ch * .9, [-4, 3, -2, 4, -3, 2][i % 6]);
         return cv;
       };
       const n = Math.min(cols, chosen.length - Math.floor(i / cols) * cols);
@@ -512,12 +510,7 @@
     const seats = [...rs].sort((a, b) => a.date.localeCompare(b.date));
     const thanks = memo.value.trim() || 'makasih ya';
     const clamp = v => Math.max(0, Math.min(1, v));
-    // hanya foto pertama dan terakhir yang disorot; yang di tengah langsung ditempel cepat
-    const spot = i => i === 0 || i === chosen.length - 1;
-    const starts = [];
-    let clock = 1;
-    chosen.forEach((p, i) => { starts.push(clock); clock += spot(i) ? 1.8 : .6; });
-    const t1 = clock + .8, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + 2 : 0), end = tEnd + 3.8;
+    const EACH = .8, t1 = 1 + chosen.length * EACH + 1, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + 2 : 0), end = tEnd + 3.8;
     const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
     cv.style.cssText = `width:100%;max-width:${land ? 560 : 280}px;height:auto;border-radius:10px;display:block`;
     const fold = () => { if (land) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(956, 0, 8, H); } };
@@ -528,15 +521,12 @@
       scribble(c, mid, 172, HAND(c, title, mid, 152, 120, INK, 880));
       HAND(c, period, mid, 232, 48, RED, 880);
       cards.forEach((k, i) => {
-        const sec = t - starts[i];
+        const sec = t - 1 - i * EACH;
         if (sec <= 0) return;
-        const m = spot(i) ? clamp((sec - 1.25) / .5) : 1, e = m * m * (3 - 2 * m); // dari tengah layar ke tempatnya
-        const z = (1 + .08 * (1 - clamp(sec / .25))) * (1 - e) + e / big;
-        c.save();
-        if (m < 1) { c.globalAlpha = .45 * clamp(sec / .2) * (1 - e); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); }
-        c.translate(W / 2 + (k.x - W / 2) * e, H / 2 + (k.y - H / 2) * e); c.scale(z, z);
+        const z = 1 + .15 * (1 - clamp(sec / .25)); // "plek" saat ditempel
+        c.save(); c.translate(k.x, k.y); c.scale(z, z);
         c.globalAlpha = clamp(sec / .2); c.drawImage(k.pale, -k.pale.width / 2, -k.pale.height / 2);
-        c.globalAlpha = spot(i) ? clamp((sec - .3) / .8) : clamp((sec - .15) / .4); c.drawImage(k.full, -k.full.width / 2, -k.full.height / 2);
+        c.globalAlpha = clamp((sec - .2) / .7); c.drawImage(k.full, -k.full.width / 2, -k.full.height / 2);
         c.restore();
       });
       c.globalAlpha = 1;
