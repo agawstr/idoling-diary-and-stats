@@ -21,6 +21,11 @@
   const brand = el('input', {type: 'checkbox', checked: true});
   const memo = el('input', {type: 'text', maxLength: 70, placeholder: 'mis. makasih udah nemenin setahun ini'}), who = el('div', {}), find = el('input', {type: 'search', placeholder: 'Cari member…'});
   const names = new Set();
+  const sumBox = el('div', {}), SKEY = 'wrapped_custom_sum';
+  let sums = {};
+  try { sums = JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { /* mulai kosong */ }
+  const sumKey = set => `${[...names].sort().join('+')}|${set}`; // per member + setlist
+  const countSets = rs => Object.entries(rs.reduce((o, r) => (r.setlist && (o[r.setlist] = (o[r.setlist] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const theme = el('select', {}), preview = el('div', {}), info = el('small', {});
   theme.append(new Option('Buku catatan', 'book'), new Option('Polos gelap', 'dark'), new Option('Pink', 'pink'));
   const grid = el('div', {}), note = el('small', {}), make = el('button', {type: 'button', className: 'btn main', textContent: 'Buat kartu'});
@@ -32,7 +37,7 @@
     el('small', {textContent: 'Member (maksimal 4, kosong = semua)'}), find, who, el('label', {}, 'Mode ', mode),
     el('label', {}, map, ' Tampilkan peta kursi'), el('label', {}, stubs, ' Tempel sobekan tiket'), el('label', {}, songs, ' Daftar setlist yang ditonton'),
     el('label', {}, 'Foto tambahan (mis. tumpukan tiket) ', extra),
-    el('small', {textContent: 'Tiket dan foto tambahan tidak muncul di mode Sejajar. Foto tambahan hanya dipakai di kartu ini, tidak disimpan.'}), el('label', {}, price, ' Tampilkan total harga tiket'), el('label', {}, brand, ' Tampilkan nama web'), note, grid, info, preview, make));
+    el('small', {textContent: 'Tiket dan foto tambahan tidak muncul di mode Sejajar. Foto tambahan hanya dipakai di kartu ini, tidak disimpan.'}), el('label', {}, price, ' Tampilkan total harga tiket'), el('label', {}, brand, ' Tampilkan nama web'), note, grid, sumBox, info, preview, make));
   document.querySelector('#view-crud .tools').append(box);
 
   const fill = (sel, first, list) => {
@@ -56,6 +61,27 @@
     for (let i = 0; out.length < MAX && groups.some(g => g[i]); i++) groups.forEach(g => g[i] && out.length < MAX && out.push(g[i].photo));
     return new Set(out);
   }
+  // rangkuman per setlist: catatan asli hanya dibaca, tidak diubah dan tidak masuk kartu
+  function summaries() {
+    sumBox.replaceChildren();
+    if (!songs.checked || setlist.value || isSide()) return;
+    const {rs} = data(), sets = countSets(rs).slice(0, 6);
+    if (!sets.length) return;
+    sumBox.append(el('small', {textContent: 'Rangkuman per setlist (opsional, maks 40 karakter)'}));
+    sets.forEach(([set, n]) => {
+      const notes = rs.filter(x => x.setlist === set && x.note).sort((a, b) => a.date.localeCompare(b.date));
+      const input = el('input', {type: 'text', maxLength: 40, value: sums[sumKey(set)] || '', placeholder: 'Rangkumanmu…'});
+      const key = sumKey(set);
+      input.style.width = '100%';
+      input.addEventListener('input', () => {
+        sums[key] = input.value;
+        try { localStorage.setItem(SKEY, JSON.stringify(sums)); } catch (e) {}
+        later();
+      });
+      const read = notes.length ? el('details', {}, el('summary', {textContent: `Lihat catatanmu (${notes.length})`}), ...notes.map(x => el('div', {textContent: `${short(x.date)}: ${x.note}`}))) : el('small', {textContent: 'Belum ada catatan show.'});
+      sumBox.append(el('div', {}, el('b', {textContent: `${set} (${n}x)`}), read, input));
+    });
+  }
   function chips() {
     const q = find.value.trim().toLowerCase();
     who.replaceChildren(...knownMembers().filter(n => names.has(n) || n.toLowerCase().includes(q)).map(n => {
@@ -78,6 +104,7 @@
     if (!year.value) month.value = '';
     fill(setlist, 'Semua setlist', [...new Set([...records, ...solo].map(r => r.setlist).filter(Boolean))].sort().map(v => [v, v]));
     chips();
+    summaries();
     const {photos} = data();
     const kept = manual && photos.map(p => p.photo).filter(src => manual.has(src));
     picked = kept && kept.length ? new Set(kept) : autoPick(photos);
@@ -238,10 +265,12 @@
       });
     } else {
       const lines = [];
-      const seenSets = Object.entries(rs.reduce((o, r) => (r.setlist && (o[r.setlist] = (o[r.setlist] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const seenSets = countSets(rs);
       let sets = songs.checked && !setlist.value && !(mapOn && H < 1500) ? seenSets.slice(0, 6) : [];
       let more = sets.length ? seenSets.length - sets.length : 0;
-      let setsH = sets.length ? 56 + Math.ceil(sets.length / 2) * 46 + (more ? 40 : 0) : 0;
+      const sumOf = name => (sums[sumKey(name)] || '').trim();
+      const hasSum = sets.some(([name]) => sumOf(name)), rowH = hasSum ? 78 : 46, minPh = hasSum ? 300 : 380;
+      let setsH = sets.length ? 56 + Math.ceil(sets.length / 2) * rowH + (more ? 40 : 0) : 0;
       const song = setlist.value ? '' : (tally(rs, r => r.setlist) || [''])[0];
       const dates = rs.map(r => r.date).sort(), first = ms.map(x => x.date).sort()[0];
       if (song && !sets.length) lines.push(`paling sering pas ${song}`);
@@ -256,8 +285,8 @@
       let tix = stubs.checked && !(mapOn && H < 1500) ? [...new Set([byDate[0], byDate[byDate.length - 1]])].filter(Boolean) : [];
       const top = 250;
       const room = () => H - top - 190 - setsH - lines.length * 52 - (mapOn ? (H > 1500 ? 350 : 230) : 0) - (memo.value.trim() ? 200 : 130) - (tix.length ? 200 : 0);
-      if (room() < 380 && sets.length) { sets = []; setsH = 0; more = 0; hidden.push('daftar setlist'); if (song) lines.push(`paling sering pas ${song}`); }
-      if (room() < 380 && tix.length) { tix = []; hidden.push('sobekan tiket'); }
+      if (room() < minPh && sets.length) { sets = []; setsH = 0; more = 0; hidden.push('daftar setlist'); if (song) lines.push(`paling sering pas ${song}`); }
+      if (room() < minPh && tix.length) { tix = []; hidden.push('sobekan tiket'); }
       const ph = room();
       pile(c, chosen, 130, top, W - 160, ph, H < 1500);
       tix.forEach((r, i) => stub(c, r, tix.length < 2 ? 'TIKETKU' : i ? 'TERAKHIR' : 'PERTAMA', mid + (tix.length < 2 ? 0 : i ? 225 : -225), top + ph + 105, i ? 2.5 : -3));
@@ -272,8 +301,12 @@
       if (sets.length) {
         scribble(c, mid, y + 14, HAND(c, 'setlist yang udah ditonton', mid, y, 44, RED, 860));
         y += 56;
-        sets.forEach(([name, n], i) => HAND(c, `✓ ${name} (${n}x)`, i % 2 ? mid + 20 : 160, y + Math.floor(i / 2) * 46, 40, INK, 420, 'left'));
-        y += Math.ceil(sets.length / 2) * 46;
+        sets.forEach(([name, n], i) => {
+          const x = i % 2 ? mid + 20 : 160, sy = y + Math.floor(i / 2) * rowH;
+          HAND(c, `✓ ${name} (${n}x)`, x, sy, 40, INK, 420, 'left');
+          if (sumOf(name)) HAND(c, sumOf(name), x + 36, sy + 32, 30, MUTE, 390, 'left');
+        });
+        y += Math.ceil(sets.length / 2) * rowH;
         if (more) { HAND(c, `+ ${more} setlist lagi`, mid, y, 36, MUTE); y += 40; }
       }
       if (mapOn) {
@@ -323,6 +356,7 @@
   Object.values(OPTS).forEach(i => i.addEventListener('change', save));
   box.addEventListener('toggle', () => { if (box.open) { refresh(); later(); } });
   box.addEventListener('change', later);
+  songs.addEventListener('change', summaries);
   memo.addEventListener('input', later);
   [who, grid].forEach(n => n.addEventListener('click', later));
   find.addEventListener('input', chips);
