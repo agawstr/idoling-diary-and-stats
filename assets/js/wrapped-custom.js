@@ -487,7 +487,10 @@
     useTheme(theme.value);
     const land = isLand(), W = land ? 1920 : 1080, H = land ? 1080 : +size.value, mid = land ? 540 : 584, right = land ? 1440 : mid;
     const cols = land ? Math.min(3, chosen.length) : chosen.length < 3 ? 1 : 2, rows = Math.ceil(chosen.length / cols);
-    const area = land ? {y: 240, w: 800, h: 800} : {y: 270, w: 900, h: H - (H > 1500 ? 540 : 300)};
+    // tiket pertama dan terakhir, ikut pilihan yang sama dengan kartu; area foto dikecilkan supaya muat
+    const urut = [...rs].sort((a, b) => a.date.localeCompare(b.date));
+    const tix = stubs.checked ? [...new Set([urut[0], urut[urut.length - 1]])].filter(Boolean) : [];
+    const area = land ? {y: 240, w: 800, h: tix.length ? 630 : 800} : {y: 270, w: 900, h: H - (H > 1500 ? 540 : 300) - (tix.length ? 200 : 0)};
     const cw = area.w / cols, ch = Math.min(area.h / rows, 760);
     // setlist yang ditonton, sama seperti di kartu: maksimal 6, dua kolom
     const allSets = songs.checked && !setlist.value ? countSets(rs) : [], sets = allSets.slice(0, 6), rest = allSets.length - sets.length;
@@ -510,7 +513,7 @@
     const seats = [...rs].sort((a, b) => a.date.localeCompare(b.date));
     const thanks = memo.value.trim() || 'makasih ya';
     const clamp = v => Math.max(0, Math.min(1, v));
-    const EACH = .8, t1 = 1 + chosen.length * EACH + 1, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + .8 : 0), huruf = Array.from(thanks), tKetik = Math.max(1.2, Math.min(2, huruf.length * .06)), end = tEnd + tKetik + 2.2;
+    const EACH = .8, tTiket = 1 + chosen.length * EACH, t1 = tTiket + tix.length * EACH + 1, tSum = t1 + 3.4, tEnd = tSum + (sets.length ? sets.length * .45 + .8 : 0), huruf = Array.from(thanks), tKetik = Math.max(1.2, Math.min(2, huruf.length * .06)), end = tEnd + tKetik + 2.2;
     const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
     cv.style.cssText = `width:100%;max-width:${land ? 560 : 280}px;height:auto;border-radius:10px;display:block`;
     const fold = () => { if (land) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(956, 0, 8, H); } };
@@ -527,6 +530,15 @@
         c.save(); c.translate(k.x, k.y); c.scale(z, z);
         c.globalAlpha = clamp(sec / .2); c.drawImage(k.pale, -k.pale.width / 2, -k.pale.height / 2);
         c.globalAlpha = clamp((sec - .2) / .7); c.drawImage(k.full, -k.full.width / 2, -k.full.height / 2);
+        c.restore();
+      });
+      tix.forEach((r, i) => {
+        const sec = t - tTiket - i * EACH;
+        if (sec <= 0) return;
+        const z = 1 + .15 * (1 - clamp(sec / .25));
+        c.save(); c.translate(mid + (tix.length < 2 ? 0 : i ? 190 : -190), area.y + area.h + (land ? 95 : 100)); c.scale(z, z);
+        c.globalAlpha = clamp(sec / .3);
+        stub(c, r, tix.length < 2 ? 'TIKETKU' : i ? 'TERAKHIR' : 'PERTAMA', 0, 0, i ? 2.5 : -3);
         c.restore();
       });
       c.globalAlpha = 1;
