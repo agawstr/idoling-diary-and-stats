@@ -14,7 +14,7 @@
   const box = el('details', {className: 'pubopt'});
   const year = el('select', {}), month = el('select', {}), mode = el('select', {}), setlist = el('select', {}), size = el('select', {});
   mode.append(new Option('Sejajar (per member)', 'side'), new Option('Gabungan', 'mix'));
-  size.append(new Option('Story 9:16', '1920'), new Option('Feed 4:5', '1350'));
+  size.append(new Option('Story 9:16', '1920'), new Option('Feed 4:5', '1350'), new Option('Landscape 16:9', 'land'));
   const price = el('input', {type: 'checkbox'}), map = el('input', {type: 'checkbox', checked: true});
   const stubs = el('input', {type: 'checkbox', checked: true}), extra = el('input', {type: 'file', accept: 'image/*'});
   const songs = el('input', {type: 'checkbox', checked: true});
@@ -90,10 +90,11 @@
       b.onclick = () => { names.has(n) ? names.delete(n) : names.size < 4 && names.add(n); refresh(); };
       return b;
     }));
-    mode.disabled = names.size < 2;
+    mode.disabled = names.size < 2 || isLand();
     [map, stubs, songs, extra].forEach(i => i.disabled = isSide());
   }
-  const isSide = () => names.size > 1 && mode.value === 'side';
+  const isLand = () => size.value === 'land';
+  const isSide = () => !isLand() && names.size > 1 && mode.value === 'side';
   const isFeed = () => size.value === '1350' && !isSide(); // Feed: maksimal 3 foto sebaris
   const limit = () => (isFeed() ? 3 : MAX) - (extra.files[0] && !isSide() ? 1 : 0); // foto tambahan ikut dihitung
   function refresh() {
@@ -245,12 +246,13 @@
     await document.fonts.load(`700 40px Caveat`).catch(() => {});
     useTheme(theme.value); // setelah semua await, supaya gambar satu kartu memakai satu tema
     const hidden = [];
-    const W = 1080, H = +size.value, cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
+    const land = isLand(), W = land ? 1920 : 1080, H = land ? 1080 : +size.value, cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
     paper(c, W, H);
-    const side = list.length > 1 && mode.value === 'side', mid = 584;
+    const side = isSide(), mid = land ? 540 : 584, right = 1440;
+    if (land) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(956, 0, 8, H); } // lipatan buku
     if (own && !side) chosen.push({img: own, label: 'tiketku'});
     const title = !list.length ? (setlist.value || 'catatan ngidol') : list.length === 1 ? list[0] : side ? 'oshi-ku' : list.map(n => n.split(' ')[0]).join(' + ');
-    scribble(c, mid, 160, HAND(c, title, mid, 140, 132, INK, 880));
+    scribble(c, mid, 160, HAND(c, title, mid, 140, 132, INK, land ? 780 : 880));
     HAND(c, setlist.value && list.length ? `pas ${setlist.value}, ${period}` : period, mid, 218, 48, RED);
     const mapOn = map.checked && !side && rs.length > 0, paid = price.checked ? rs.reduce((a, r) => a + (r.harga || 0), 0) : 0;
     if (side) {
@@ -266,7 +268,7 @@
     } else {
       const lines = [];
       const seenSets = countSets(rs);
-      let sets = songs.checked && !setlist.value && !(mapOn && H < 1500) ? seenSets.slice(0, 6) : [];
+      let sets = songs.checked && !setlist.value && !(mapOn && !land && H < 1500) ? seenSets.slice(0, 6) : [];
       let more = sets.length ? seenSets.length - sets.length : 0;
       const sumOf = name => (sums[sumKey(name)] || '').trim();
       const hasSum = sets.some(([name]) => sumOf(name)), rowH = hasSum ? 78 : 46, minPh = hasSum ? 300 : 380;
@@ -281,8 +283,48 @@
         const top = (tally(ms, x => x.member) || [''])[0];
         if (top) lines.push(`paling sering ketemu ${top}`);
       }
+      let y;
+      const drawSets = mid => {
+      if (sets.length) {
+        scribble(c, mid, y + 14, HAND(c, 'setlist yang udah ditonton', mid, y, 44, RED, 860));
+        y += 56;
+        sets.forEach(([name, n], i) => {
+          const x = i % 2 ? mid + 20 : mid - 424, sy = y + Math.floor(i / 2) * rowH;
+          HAND(c, `✓ ${name} (${n}x)`, x, sy, 40, INK, 420, 'left');
+          if (sumOf(name)) HAND(c, sumOf(name), x + 36, sy + 32, 30, MUTE, 390, 'left');
+        });
+        y += Math.ceil(sets.length / 2) * rowH;
+        if (more) { HAND(c, `+ ${more} setlist lagi`, mid, y, 36, MUTE); y += 40; }
+      }
+      };
+      const drawMap = mid => {
+      if (mapOn) {
+        const counts = {};
+        rs.forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
+        const big = land && y <= 700; // landscape: peta dibesarkan kalau masih muat
+        const r = H > 1500 || big ? 9 : land ? 6 : 5, g = H > 1500 ? 5 : big ? 4 : land ? 3 : 2, mh = 10 * (r * 2 + g);
+        HAND(c, 'panggung', mid, y - 8, 32, MUTE);
+        seatMap(c, mid, y + 6, r, g, counts);
+        HAND(c, 'merah = tempat dudukku', mid, y + mh + 42, 38, RED);
+      }
+      };
+      if (land) { // kiri: foto & sobekan tiket, kanan: cerita
+        const byD = [...rs].sort((a, b) => a.date.localeCompare(b.date));
+        const at = stubs.checked ? [...new Set([byD[0], byD[byD.length - 1]])].filter(Boolean) : [];
+        pile(c, chosen, 130, 250, 800, at.length ? 610 : 790);
+        at.forEach((r, i) => stub(c, r, at.length < 2 ? 'TIKETKU' : i ? 'TERAKHIR' : 'PERTAMA', mid + (at.length < 2 ? 0 : i ? 190 : -190), 965, i ? 2.5 : -3));
+        const whom = list.length > 1 ? 'mereka' : 'dia';
+        HAND(c, !rs.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${rs.length}x` : setlist.value ? `udah nonton ${rs.length}x` : `udah ke teater ${rs.length}x`, right, 130, 88, INK, 860);
+        HAND(c, count2(ms, '  ·  '), right, 192, 48, RED);
+        y = 250;
+        lines.forEach(t => { HAND(c, t, right, y, 40, INK, 860); y += 48; });
+        y += 10;
+        drawSets(right);
+        y += 24;
+        drawMap(right);
+      } else {
       const byDate = [...rs].sort((a, b) => a.date.localeCompare(b.date));
-      let tix = stubs.checked && !(mapOn && H < 1500) ? [...new Set([byDate[0], byDate[byDate.length - 1]])].filter(Boolean) : [];
+      let tix = stubs.checked && !(mapOn && !land && H < 1500) ? [...new Set([byDate[0], byDate[byDate.length - 1]])].filter(Boolean) : [];
       const top = 250, tall = H > 1500;
       const tixH = 165, statH = tall ? 170 : 190, lineH = tall ? 48 : 52; // Story: teks dirapatkan
       const room = () => H - top - statH - setsH - lines.length * lineH - (mapOn ? (H > 1500 ? 350 : 230) : 0) - (memo.value.trim() ? 200 : 130) - (tix.length ? tixH : 0);
@@ -291,35 +333,19 @@
       const ph = room();
       pile(c, chosen, 130, top, W - 160, ph, H < 1500);
       tix.forEach((r, i) => stub(c, r, tix.length < 2 ? 'TIKETKU' : i ? 'TERAKHIR' : 'PERTAMA', mid + (tix.length < 2 ? 0 : i ? 195 : -195), top + ph + 88, i ? 2.5 : -3));
-      let y = top + ph + (tall ? 100 : 115) + (tix.length ? tixH : 0);
+      y = top + ph + (tall ? 100 : 115) + (tix.length ? tixH : 0);
       const whom = list.length > 1 ? 'mereka' : 'dia';
-      const big = !rs.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${rs.length}x` : `udah ke teater ${rs.length}x`;
+      const big = !rs.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${rs.length}x` : setlist.value ? `udah nonton ${rs.length}x` : `udah ke teater ${rs.length}x`;
       HAND(c, big, mid, y, tall ? 80 : 96, INK, 860);
       c.font = `700 96px ${CARD_H}`;
       HAND(c, count2(ms, '  ·  '), mid, y + (tall ? 60 : 70), tall ? 46 : 54, RED);
       y += tall ? 112 : 130;
       lines.forEach(t => { HAND(c, t, mid, y, tall ? 40 : 44, INK, 860); y += lineH; });
-      if (sets.length) {
-        scribble(c, mid, y + 14, HAND(c, 'setlist yang udah ditonton', mid, y, 44, RED, 860));
-        y += 56;
-        sets.forEach(([name, n], i) => {
-          const x = i % 2 ? mid + 20 : 160, sy = y + Math.floor(i / 2) * rowH;
-          HAND(c, `✓ ${name} (${n}x)`, x, sy, 40, INK, 420, 'left');
-          if (sumOf(name)) HAND(c, sumOf(name), x + 36, sy + 32, 30, MUTE, 390, 'left');
-        });
-        y += Math.ceil(sets.length / 2) * rowH;
-        if (more) { HAND(c, `+ ${more} setlist lagi`, mid, y, 36, MUTE); y += 40; }
-      }
-      if (mapOn) {
-        const counts = {};
-        rs.forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
-        const r = H > 1500 ? 9 : 5, g = H > 1500 ? 5 : 2, mh = 10 * (r * 2 + g);
-        HAND(c, 'panggung', mid, y - 8, 32, MUTE);
-        seatMap(c, mid, y + 6, r, g, counts);
-        HAND(c, 'merah = tempat dudukku', mid, y + mh + 42, 38, RED);
+      drawSets(mid);
+      drawMap(mid);
       }
     }
-    if (memo.value.trim()) HAND(c, `“${memo.value.trim()}”`, mid, H - 92, 56, RED, 900);
+    if (memo.value.trim()) HAND(c, `“${memo.value.trim()}”`, land ? right : mid, H - 92, land ? 48 : 56, RED, land ? 820 : 900);
     const foot = [brand.checked && `— ${document.querySelector('h1').textContent}`, paid && `tiket ${rupiah(paid)}`].filter(Boolean).join(' · ');
     if (foot) HAND(c, foot, W - 44, H - 28, 34, MUTE, 800, 'right');
     const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -340,7 +366,7 @@
       const mine = ++seq, k = await build();
       if (mine !== seq) return; // hasil lama, sudah ada yang lebih baru
       info.textContent = k.error || k.warn;
-      if (k.cv) k.cv.style.cssText = 'width:100%;max-width:320px;height:auto;border-radius:10px;display:block';
+      if (k.cv) k.cv.style.cssText = `width:100%;max-width:${isLand() ? 560 : 320}px;height:auto;border-radius:10px;display:block`;
       preview.replaceChildren(...(k.cv ? [k.cv] : []));
     }, 350);
   }
