@@ -15,6 +15,7 @@
   mode.append(new Option('Sejajar (per member)', 'side'), new Option('Gabungan', 'mix'));
   size.append(new Option('Story 9:16', '1920'), new Option('Feed 4:5', '1350'));
   const price = el('input', {type: 'checkbox'}), map = el('input', {type: 'checkbox', checked: true});
+  const stubs = el('input', {type: 'checkbox', checked: true}), extra = el('input', {type: 'file', accept: 'image/*'});
   const memo = el('input', {type: 'text', maxLength: 70, placeholder: 'mis. makasih udah nemenin setahun ini'}), who = el('div', {}), find = el('input', {type: 'search', placeholder: 'Cari member…'});
   const names = new Set();
   const grid = el('div', {}), note = el('small', {}), make = el('button', {type: 'button', className: 'btn main', textContent: 'Buat kartu'});
@@ -24,7 +25,9 @@
     el('label', {}, 'Tahun ', year), el('label', {}, 'Bulan ', month), el('label', {}, 'Setlist ', setlist), el('label', {}, 'Ukuran ', size),
     el('label', {}, 'Catatanmu ', memo),
     el('small', {textContent: 'Member (maksimal 4, kosong = semua)'}), find, who, el('label', {}, 'Mode ', mode),
-    el('label', {}, map, ' Tampilkan peta kursi'), el('label', {}, price, ' Tampilkan total harga tiket'), note, grid, make));
+    el('label', {}, map, ' Tampilkan peta kursi'), el('label', {}, stubs, ' Tempel sobekan tiket'),
+    el('label', {}, 'Foto tambahan (mis. tumpukan tiket) ', extra),
+    el('small', {textContent: 'Tiket dan foto tambahan tidak muncul di mode Sejajar. Foto tambahan hanya dipakai di kartu ini, tidak disimpan.'}), el('label', {}, price, ' Tampilkan total harga tiket'), note, grid, make));
   document.querySelector('#view-crud .tools').append(box);
 
   const fill = (sel, first, list) => {
@@ -116,7 +119,7 @@
     c.fillStyle = '#fff'; c.fillRect(-fw / 2, -fh / 2, fw, fh);
     c.shadowColor = 'transparent';
     c.drawImage(im, -w / 2, -fh / 2 + pad, w, h);
-    HAND(c, short(p.date), 0, fh / 2 - foot * .28, foot * .7, INK, fw - pad);
+    HAND(c, p.label || short(p.date), 0, fh / 2 - foot * .28, foot * .7, INK, fw - pad);
     // washi tape bergaris; warna menandai jenis foto
     const tw = fw * .42, th = foot * .7;
     c.translate(0, -fh / 2); c.rotate(tilt > 0 ? -.09 : .09);
@@ -128,7 +131,7 @@
   }
   function pile(c, list, x, y, w, h) {
     if (!list.length) return HAND(c, '(belum ada foto)', x + w / 2, y + h / 2, 40, '#8a8494', w);
-    const cols = list.length === 1 || (list.length < 3 && h > w * 1.1) ? 1 : list.length < 5 ? 2 : 3;
+    const cols = list.length === 1 || (list.length < 3 && h > w * 1.1) ? 1 : list.length < 5 ? 2 : list.length > 6 ? 4 : 3;
     const rows = Math.ceil(list.length / cols), cw = w / cols, ch = h / rows;
     list.forEach((p, i) => {
       const row = Math.floor(i / cols), n = Math.min(cols, list.length - row * cols);
@@ -151,11 +154,39 @@
       x0 += width + gap;
     });
   }
+  // sobekan tiket dari data riwayat; harga dan nomor seri sengaja tidak digambar
+  function stub(c, r, label, cx, cy, tilt) {
+    const colors = ['#efe9dc', '#efb4cf', '#a9d49a', '#86cbea'];
+    const show = tickets.find(t => t.type === 'SHOW' && t.date === r.date && t.name === r.setlist);
+    const w = 420, h = 172;
+    c.save(); c.translate(cx, cy); c.rotate(tilt * Math.PI / 180);
+    c.shadowColor = 'rgba(60,40,20,.35)'; c.shadowBlur = 12; c.shadowOffsetY = 6;
+    c.fillStyle = colors[[...r.setlist].reduce((a, ch) => a + ch.charCodeAt(0), 0) % colors.length];
+    c.fillRect(-w / 2, -h / 2, w, h);
+    c.shadowColor = 'transparent';
+    c.fillStyle = PAPER; // tepi bergerigi
+    for (let y = -h / 2 + 10; y < h / 2; y += 19) [-w / 2, w / 2].forEach(x => { c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); });
+    const t = (txt, x, y, font, max, align = 'left') => { c.font = font; c.fillStyle = '#26222a'; c.textAlign = align; c.fillText(txt, x, y, max); };
+    t(`JKT48 THEATER · ${label}`, -w / 2 + 24, -h / 2 + 30, `600 17px ${CARD_F}`, w - 48);
+    t(r.setlist, -w / 2 + 24, -h / 2 + 76, 'italic 700 36px Georgia,serif', w - 48);
+    t(short(r.date), -w / 2 + 24, 34, `700 22px ${CARD_F}`, 190);
+    t(show && show.start ? show.start : (r.sesi || ''), -w / 2 + 24, 62, `600 20px ${CARD_F}`, 190);
+    t('SEAT NUMBER', w / 2 - 24, 28, `500 15px ${CARD_F}`, 170, 'right');
+    t(r.seat, w / 2 - 24, 66, 'italic 700 40px Georgia,serif', 170, 'right');
+    c.restore();
+  }
   const n2 = (ms, k) => ms.filter(x => x.kind === k).length;
 
   async function card() {
     const list = [...names], {rs, ms, photos} = data();
     if (!rs.length && !ms.length) return alert('Tidak ada data untuk pilihan ini.');
+    let own = null;
+    if (extra.files[0]) {
+      const url = URL.createObjectURL(extra.files[0]);
+      own = await load(url);
+      URL.revokeObjectURL(url);
+      if (!own) return alert('Foto tambahan tidak bisa dibaca.');
+    }
     const period = !year.value ? 'dari awal sampai sekarang' : month.value ? `${month.selectedOptions[0].text.toLowerCase()} ${year.value}` : `selama ${year.value}`;
     const chosen = (await Promise.all(photos.filter(p => picked.has(p.photo)).map(async p => ({...p, img: await load(p.photo)})))).filter(p => p.img);
     await cardFonts();
@@ -163,6 +194,7 @@
     const W = 1080, H = +size.value, cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
     paper(c, W, H);
     const side = list.length > 1 && mode.value === 'side', mid = 584;
+    if (own && !side) chosen.push({img: own, label: 'tiketku'});
     const title = !list.length ? (setlist.value || 'catatan ngidol') : list.length === 1 ? list[0] : side ? 'oshi-ku' : list.map(n => n.split(' ')[0]).join(' + ');
     scribble(c, mid, 160, HAND(c, title, mid, 140, 132, INK, 880));
     HAND(c, setlist.value && list.length ? `pas ${setlist.value}, ${period}` : period, mid, 218, 48, RED);
@@ -190,9 +222,12 @@
         if (top) lines.push(`paling sering ketemu ${top}`);
       }
       const below = 190 + lines.length * 52 + (mapOn ? (H > 1500 ? 350 : 260) : 0) + (memo.value.trim() ? 200 : 130);
-      const top = 250, ph = H - top - below;
+      const byDate = [...rs].sort((a, b) => a.date.localeCompare(b.date));
+      const tix = stubs.checked && !(mapOn && H < 1500) ? [...new Set([byDate[0], byDate[byDate.length - 1]])].filter(Boolean) : [];
+      const top = 250, ph = H - top - below - (tix.length ? 200 : 0);
       pile(c, chosen, 130, top, W - 160, ph);
-      let y = top + ph + 115;
+      tix.forEach((r, i) => stub(c, r, tix.length < 2 ? 'TIKETKU' : i ? 'TERAKHIR' : 'PERTAMA', mid + (tix.length < 2 ? 0 : i ? 225 : -225), top + ph + 105, i ? 2.5 : -3));
+      let y = top + ph + 115 + (tix.length ? 200 : 0);
       const big = list.length ? `udah nonton ${list.length > 1 ? 'mereka' : 'dia'} ${rs.length}x` : `udah ke teater ${rs.length}x`;
       HAND(c, big, mid, y, 96, INK, 860);
       c.font = `700 96px ${CARD_H}`;
