@@ -133,6 +133,32 @@
     (extra.files[0] && !isSide() ? ' (+1 foto tambahan)' : '') +
     (isSide() ? `. Mode Sejajar hanya memakai ${names.size > 2 ? 1 : 3} foto per member.` : '');
   const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  // buang tanggal yang tercetak di bingkai cheki; foto lain dikembalikan apa adanya
+  function noDate(im) {
+    if (!im || im.height / im.width < 1.5) return im;
+    const w = im.width, h = im.height, cv = el('canvas', {width: w, height: h}), c = cv.getContext('2d');
+    c.drawImage(im, 0, 0);
+    const px = c.getImageData(0, 0, w, h).data;
+    // porsi piksel tidak putih pada baris y, antara posisi a dan b (0..1 dari lebar)
+    const ink = (y, a, b) => {
+      let n = 0, t = 0;
+      for (let x = Math.round(w * a); x < w * b; x++, t++) { const i = (y * w + x) * 4; if (Math.min(px[i], px[i + 1], px[i + 2]) < 225) n++; }
+      return n / t;
+    };
+    let dated = false;
+    for (let y = Math.round(h * .055); y < h * .085; y++) {
+      if (ink(y, .05, .55) > .02) return im; // kiri atas tidak putih: bukan bingkai bertanggal
+      if (ink(y, .65, .95) > .03) dated = true;
+    }
+    if (!dated) return im;
+    let top = Math.round(h * .085);
+    while (top < h * .3 && ink(top, .12, .88) < .35) top++; // tepi atas foto di dalam bingkai
+    if (top >= h * .3) return im;
+    const cut = Math.max(0, top - Math.round(h * .035)), out = el('canvas', {width: w, height: h - cut}), o = out.getContext('2d');
+    o.drawImage(im, 0, -cut);
+    o.fillStyle = '#fff'; o.fillRect(0, 0, w, top - cut);
+    return out;
+  }
 
   const THEMES = {
     book: {INK: '#2b2a4c', RED: '#c2334d', PAPER: '#f7f1e1', MUTE: '#6d6678', EMPTY: 'rgba(43,42,76,.35)', DEEP: '#8f1630', RULE: 'rgba(80,120,180,.22)'},
@@ -268,7 +294,10 @@
       if (!own) return {error: 'Foto tambahan tidak bisa dibaca.'};
     }
     const period = !year.value ? 'dari awal sampai sekarang' : month.value ? `${month.selectedOptions[0].text.toLowerCase()} ${year.value}` : `selama ${year.value}`;
-    const chosen = (await Promise.all(photos.filter(p => picked.has(p.photo)).map(async p => ({...p, img: await load(p.photo)})))).filter(p => p.img);
+    const chosen = (await Promise.all(photos.filter(p => picked.has(p.photo)).map(async p => {
+      const im = await load(p.photo);
+      return {...p, img: p.kind === 'ck' && !p.ev ? noDate(im) : im};
+    }))).filter(p => p.img);
     await cardFonts();
     await document.fonts.load(`700 40px Caveat`).catch(() => {});
     useTheme(theme.value); // setelah semua await, supaya gambar satu kartu memakai satu tema
