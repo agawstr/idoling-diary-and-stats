@@ -72,7 +72,7 @@
   function summaries() {
     sumBox.replaceChildren();
     if (!songs.checked || setlist.value || isSide()) return;
-    const {rs} = data(), sets = countSets(rs).slice(0, 6);
+    const {rs} = data(), sets = countSets(rs).slice(0, 8);
     if (!sets.length) return;
     sumBox.append(el('small', {textContent: 'Rangkuman per setlist (opsional, maks 40 karakter)'}));
     sets.forEach(([set, n]) => {
@@ -337,11 +337,22 @@
     } else {
       const lines = [];
       const seenSets = countSets(rs);
-      let sets = songs.checked && !setlist.value && !(mapOn && !land && H < 1500) ? seenSets.slice(0, 6) : [];
+      let sets = songs.checked && !setlist.value && !(mapOn && !land && H < 1500) ? seenSets.slice(0, 8) : [];
       let more = sets.length ? seenSets.length - sets.length : 0;
       const sumOf = name => (sums[sumKey(name)] || '').trim();
       const hasSum = sets.some(([name]) => sumOf(name)), rowH = hasSum ? 78 : 46, minPh = hasSum ? 300 : 380;
-      let setsH = sets.length ? 56 + Math.ceil(sets.length / 2) * rowH + (more ? 40 : 0) : 0;
+      const pecah = (name, n) => {
+        const t = `✓ ${name} (${n}x)`, w = t.split(' ');
+        c.font = `700 40px ${CARD_H}`;
+        if (c.measureText(t).width <= 420 || w.length < 3) return [t];
+        const lebar = i => Math.max(c.measureText(w.slice(0, i).join(' ')).width, c.measureText(w.slice(i).join(' ')).width);
+        let k = 2; for (let i = 3; i < w.length; i++) if (lebar(i) < lebar(k)) k = i;
+        return [w.slice(0, k).join(' '), w.slice(k).join(' ')];
+      };
+      const judul = sets.map(([name, n]) => pecah(name, n));
+      const tinggi = Array.from({length: Math.ceil(sets.length / 2)}, (_, j) => rowH + (judul.slice(j * 2, j * 2 + 2).some(l => l.length > 1) ? 40 : 0));
+      const totalBaris = tinggi.reduce((a, b) => a + b, 0);
+      let setsH = sets.length ? 56 + totalBaris + (more ? 40 : 0) : 0;
       const song = setlist.value ? '' : (tally(rs, r => r.setlist) || [''])[0];
       const dates = rs.map(r => r.date).sort(), first = ms.map(x => x.date).sort()[0];
       if (song && !sets.length) lines.push(`paling sering pas ${song}`);
@@ -358,11 +369,11 @@
         scribble(c, mid, y + 14, HAND(c, 'setlist yang udah ditonton', mid, y, 44, RED, 860));
         y += 56;
         sets.forEach(([name, n], i) => {
-          const x = i % 2 ? mid + 20 : mid - 424, sy = y + Math.floor(i / 2) * rowH;
-          HAND(c, `✓ ${name} (${n}x)`, x, sy, 40, INK, 420, 'left');
-          if (sumOf(name)) HAND(c, sumOf(name), x + 36, sy + 32, 30, MUTE, 390, 'left');
+          const x = i % 2 ? mid + 20 : mid - 424, sy = y + tinggi.slice(0, Math.floor(i / 2)).reduce((a, b) => a + b, 0);
+          judul[i].forEach((l, j) => HAND(c, l, x + (j ? 36 : 0), sy + j * 40, 40, INK, j ? 390 : 420, 'left'));
+          if (sumOf(name)) HAND(c, sumOf(name), x + 36, sy + 32 + (judul[i].length - 1) * 40, 30, MUTE, 390, 'left');
         });
-        y += Math.ceil(sets.length / 2) * rowH;
+        y += totalBaris;
         if (more) { HAND(c, `+ ${more} setlist lagi`, mid, y, 36, MUTE); y += 40; }
       }
       };
@@ -387,7 +398,7 @@
         HAND(c, count2(ms, '  ·  '), right, 192, 48, RED);
         y = 250;
         lines.forEach(t => { HAND(c, t, right, y, 40, INK, 860); y += 48; });
-        y += 10;
+        y += 28;
         drawSets(right);
         y += 24;
         drawMap(right);
@@ -493,11 +504,12 @@
     const area = land ? {y: 240, w: 800, h: tix.length ? 630 : 800} : {y: 270, w: 900, h: H - (H > 1500 ? 540 : 300) - (tix.length ? 200 : 0)};
     const cw = area.w / cols, ch = Math.min(area.h / rows, 760);
     // setlist yang ditonton, sama seperti di kartu: maksimal 6, dua kolom
-    const allSets = songs.checked && !setlist.value ? countSets(rs) : [], sets = allSets.slice(0, 6), rest = allSets.length - sets.length;
+    const allSets = songs.checked && !setlist.value ? countSets(rs) : [], sets = allSets.slice(0, 8), rest = allSets.length - sets.length;
     // posisi teks dan denah: halaman kanan (landscape) atau halaman kedua (tegak); ada dua susunan, dengan dan tanpa daftar setlist
     const at = sets.length
       ? land ? {big: 140, count: 210, stage: 300, map: 320, head: 650, row: 715, step: 76, thanks: 998} : H > 1500 ? {big: 330, count: 420, stage: 540, map: 570, head: 970, row: 1050, step: 96, thanks: 1480} : {big: 190, count: 265, stage: 350, map: 370, head: 690, row: 755, step: 76, thanks: 1120}
       : land ? {big: 190, count: 275, stage: 385, map: 415, thanks: 860} : H > 1500 ? {big: 480, count: 570, stage: 720, map: 750, thanks: 1320} : {big: 300, count: 390, stage: 510, map: 540, thanks: 1090};
+    if (land && sets.length > 6) Object.assign(at, {head: 610, row: 670, step: 74, thanks: 1012});
     // tiap foto digambar sekali di kanvas sendiri (pudar dan berwarna), lalu tinggal ditumpuk
     const cards = chosen.map((p, i) => {
       const draw = img => {
