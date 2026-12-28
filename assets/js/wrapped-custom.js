@@ -485,8 +485,12 @@
     await cardFonts();
     await document.fonts.load('700 40px Caveat').catch(() => {});
     useTheme(theme.value);
-    const W = 1080, H = 1920, mid = 584;
-    const cols = chosen.length < 3 ? 1 : 2, rows = Math.ceil(chosen.length / cols), cw = 900 / cols, ch = Math.min(1380 / rows, 760);
+    const land = isLand(), W = land ? 1920 : 1080, H = land ? 1080 : +size.value, mid = land ? 540 : 584, right = land ? 1440 : mid;
+    const cols = land ? Math.min(3, chosen.length) : chosen.length < 3 ? 1 : 2, rows = Math.ceil(chosen.length / cols);
+    const area = land ? {y: 240, w: 800, h: 800} : {y: 270, w: 900, h: H - (H > 1500 ? 540 : 300)};
+    const cw = area.w / cols, ch = Math.min(area.h / rows, 760);
+    // posisi teks dan denah: halaman kanan (landscape) atau halaman kedua (tegak)
+    const at = land ? {big: 190, count: 275, stage: 385, map: 415, thanks: 860} : H > 1500 ? {big: 480, count: 570, stage: 720, map: 750, thanks: 1320} : {big: 300, count: 390, stage: 510, map: 540, thanks: 1090};
     // tiap foto digambar sekali di kanvas sendiri (pudar dan berwarna), lalu tinggal ditumpuk
     const cards = chosen.map((p, i) => {
       const draw = img => {
@@ -495,7 +499,7 @@
         return cv;
       };
       const n = Math.min(cols, chosen.length - Math.floor(i / cols) * cols);
-      return {pale: draw(faded(p.img)), full: draw(p.img), x: mid + (i % cols - (n - 1) / 2) * cw, y: 300 + (1380 - rows * ch) / 2 + (Math.floor(i / cols) + .5) * ch};
+      return {pale: draw(faded(p.img)), full: draw(p.img), x: mid + (i % cols - (n - 1) / 2) * cw, y: area.y + (area.h - rows * ch) / 2 + (Math.floor(i / cols) + .5) * ch};
     });
     const period = !year.value ? 'dari awal sampai sekarang' : month.value ? `${month.selectedOptions[0].text.toLowerCase()} ${year.value}` : `selama ${year.value}`;
     const title = !list.length ? 'catatan ngidol' : list.map(n => list.length > 1 ? n.split(' ')[0] : n).join(' + ');
@@ -504,10 +508,11 @@
     const clamp = v => Math.max(0, Math.min(1, v));
     const t1 = 1 + chosen.length * 1.5 + 1, end = t1 + 5.5;
     const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
-    cv.style.cssText = 'width:100%;max-width:280px;height:auto;border-radius:10px;display:block';
+    cv.style.cssText = `width:100%;max-width:${land ? 560 : 280}px;height:auto;border-radius:10px;display:block`;
+    const fold = () => { if (land) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(956, 0, 8, H); } };
     function frame(t) {
       c.globalAlpha = 1;
-      paper(c, W, H);
+      paper(c, W, H); fold();
       c.globalAlpha = clamp(t / .6);
       scribble(c, mid, 172, HAND(c, title, mid, 152, 120, INK, 880));
       HAND(c, period, mid, 232, 48, RED, 880);
@@ -522,21 +527,21 @@
       });
       c.globalAlpha = 1;
       if (t < t1) return;
-      const slide = Math.pow(1 - clamp((t - t1) / .7), 3); // halaman baru menggeser dari kanan
+      const slide = land ? 0 : Math.pow(1 - clamp((t - t1) / .7), 3); // tegak: halaman baru menggeser dari kanan
       c.save(); c.translate(slide * W, 0);
-      paper(c, W, H);
+      if (!land) paper(c, W, H);
       const p = clamp((t - t1 - .8) / 2.4), n = Math.round(p * seats.length), counts = {};
       seats.slice(0, n).forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
       const whom = list.length > 1 ? 'mereka' : 'dia';
       const big = !seats.length ? `udah ketemu ${list.length ? whom : 'member'} ${ms.length}x` : list.length ? `udah nonton ${whom} ${n}x` : `udah ke teater ${n}x`;
-      HAND(c, big, mid, 480, 96, INK, 880);
-      HAND(c, count2(ms, '  ·  '), mid, 570, 56, RED, 880);
+      HAND(c, big, right, at.big, 96, INK, 860);
+      HAND(c, count2(ms, '  ·  '), right, at.count, 56, RED, 860);
       if (seats.length) {
-        HAND(c, 'panggung', mid, 720, 40, MUTE);
-        seatMap(c, mid, 750, 11, 5, counts);
+        HAND(c, 'panggung', right, at.stage, 40, MUTE);
+        seatMap(c, right, at.map, land ? 10 : 11, land ? 4 : 5, counts);
       }
       c.globalAlpha = clamp((t - t1 - 3.4) / .8);
-      HAND(c, thanks, mid, 1320, 88, RED, 880);
+      HAND(c, thanks, right, at.thanks, 88, RED, 840);
       if (brand.checked) HAND(c, `— ${document.querySelector('h1').textContent}`, W - 44, H - 40, 34, MUTE, 800, 'right');
       c.restore();
     }
