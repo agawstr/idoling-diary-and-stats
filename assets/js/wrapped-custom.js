@@ -341,18 +341,7 @@
       let more = sets.length ? seenSets.length - sets.length : 0;
       const sumOf = name => (sums[sumKey(name)] || '').trim();
       const hasSum = sets.some(([name]) => sumOf(name)), rowH = hasSum ? 78 : 46, minPh = hasSum ? 300 : 380;
-      const pecah = (name, n) => {
-        const t = `✓ ${name} (${n}x)`, w = t.split(' ');
-        c.font = `700 40px ${CARD_H}`;
-        if (c.measureText(t).width <= 420 || w.length < 3) return [t];
-        const lebar = i => Math.max(c.measureText(w.slice(0, i).join(' ')).width, c.measureText(w.slice(i).join(' ')).width);
-        let k = 2; for (let i = 3; i < w.length; i++) if (lebar(i) < lebar(k)) k = i;
-        return [w.slice(0, k).join(' '), w.slice(k).join(' ')];
-      };
-      const judul = sets.map(([name, n]) => pecah(name, n));
-      const tinggi = Array.from({length: Math.ceil(sets.length / 2)}, (_, j) => rowH + (judul.slice(j * 2, j * 2 + 2).some(l => l.length > 1) ? 40 : 0));
-      const totalBaris = tinggi.reduce((a, b) => a + b, 0);
-      let setsH = sets.length ? 56 + totalBaris + (more ? 40 : 0) : 0;
+      let setsH = sets.length ? 56 + Math.ceil(sets.length / 2) * rowH + (more ? 40 : 0) : 0;
       const song = setlist.value ? '' : (tally(rs, r => r.setlist) || [''])[0];
       const dates = rs.map(r => r.date).sort(), first = ms.map(x => x.date).sort()[0];
       if (song && !sets.length) lines.push(`paling sering pas ${song}`);
@@ -369,11 +358,12 @@
         scribble(c, mid, y + 14, HAND(c, 'setlist yang udah ditonton', mid, y, 44, RED, 860));
         y += 56;
         sets.forEach(([name, n], i) => {
-          const x = i % 2 ? mid + 20 : mid - 424, sy = y + tinggi.slice(0, Math.floor(i / 2)).reduce((a, b) => a + b, 0);
-          judul[i].forEach((l, j) => HAND(c, l, x + (j ? 36 : 0), sy + j * 40, 40, INK, j ? 390 : 420, 'left'));
-          if (sumOf(name)) HAND(c, sumOf(name), x + 36, sy + 32 + (judul[i].length - 1) * 40, 30, MUTE, 390, 'left');
+          // kolom kiri lebih lebar, ukuran huruf sama, supaya judul panjang tetap satu baris
+          const x = i % 2 ? mid + 80 : mid - 440, maks = i % 2 ? 390 : 500, sy = y + Math.floor(i / 2) * rowH;
+          HAND(c, `✓ ${name} (${n}x)`, x, sy, 34, INK, maks, 'left');
+          if (sumOf(name)) HAND(c, sumOf(name), x + 36, sy + 32, 30, MUTE, maks - 36, 'left');
         });
-        y += totalBaris;
+        y += Math.ceil(sets.length / 2) * rowH;
         if (more) { HAND(c, `+ ${more} setlist lagi`, mid, y, 36, MUTE); y += 40; }
       }
       };
@@ -578,9 +568,9 @@
         scribble(c, right, at.head + 14, HAND(c, 'setlist yang udah ditonton', right, at.head, 46, RED, 840));
         sets.forEach(([name, num], i) => {
           c.globalAlpha = clamp((t - tSum - .3 - i * .45) / .35);
-          const x = i % 2 ? right + 20 : right - 424, sy = at.row + Math.floor(i / 2) * at.step, sum = (sums[sumKey(name)] || '').trim();
-          HAND(c, `✓ ${name} (${num}x)`, x, sy, 42, INK, 420, 'left');
-          if (sum) { c.save(); c.globalAlpha *= .72; HAND(c, sum, x + 36, sy + 36, 36, INK, 390, 'left'); c.restore(); } // sedikit lebih muda dari judulnya
+          const x = i % 2 ? right + 80 : right - 440, maks = i % 2 ? 390 : 500, sy = at.row + Math.floor(i / 2) * at.step, sum = (sums[sumKey(name)] || '').trim();
+          HAND(c, `✓ ${name} (${num}x)`, x, sy, 36, INK, maks, 'left');
+          if (sum) { c.save(); c.globalAlpha *= .72; HAND(c, sum, x + 36, sy + 36, 34, INK, maks - 36, 'left'); c.restore(); } // sedikit lebih muda dari judulnya
         });
         if (rest) HAND(c, `+ ${rest} setlist lagi`, right, at.row + Math.ceil(sets.length / 2) * at.step, 34, MUTE);
       }
