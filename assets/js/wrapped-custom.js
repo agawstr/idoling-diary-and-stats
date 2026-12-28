@@ -29,7 +29,8 @@
   const names = new Set();
   const sumBox = el('div', {}), SKEY = 'wrapped_custom_sum';
   let sums = {};
-  try { sums = JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { /* mulai kosong */ }
+  const loadSums = () => { try { sums = JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { /* pakai yang ada di memori */ } };
+  loadSums();
   const sumKey = set => `${[...names].sort().join('+')}|${set}`; // per member + setlist
   const countSets = rs => Object.entries(rs.reduce((o, r) => (r.setlist && (o[r.setlist] = (o[r.setlist] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const theme = el('select', {}), preview = el('div', {}), info = el('small', {});
@@ -84,6 +85,7 @@
         try { localStorage.setItem(SKEY, JSON.stringify(sums)); } catch (e) {}
         later();
       });
+      input.addEventListener('change', () => bumpDirty()); // ikut pengingat backup
       const read = notes.length ? el('details', {}, el('summary', {textContent: `Lihat catatanmu (${notes.length})`}), ...notes.map(x => el('div', {textContent: `${short(x.date)}: ${x.note}`}))) : el('small', {textContent: 'Belum ada catatan show.'});
       sumBox.append(el('div', {}, el('b', {textContent: `${set} (${n}x)`}), read, input));
     });
@@ -314,11 +316,12 @@
     const tag = list.length === 1 ? badge(list[0]) : '';
     c.font = `700 32px ${CARD_H}`;
     const tagW = tag ? c.measureText(tag).width + 30 : 0, gap = tag ? 24 : 0;
+    const room = land ? 800 : 900; // landscape: jangan melewati lipatan buku
     let fs = 48;
-    do c.font = `700 ${fs}px ${CARD_H}`; while (c.measureText(sub).width > 900 - tagW - gap && (fs -= 2) > 20);
+    do c.font = `700 ${fs}px ${CARD_H}`; while (c.measureText(sub).width > room - tagW - gap && (fs -= 2) > 20);
     const subW = c.measureText(sub).width, left = mid - (subW + gap + tagW) / 2;
-    HAND(c, sub, left, 218, fs, RED, 900, 'left');
-    stamp(c, tag, left + subW + gap, 208, W - 24);
+    HAND(c, sub, left, 218, fs, RED, room, 'left');
+    stamp(c, tag, left + subW + gap, 208, land ? 940 : W - 24);
     const mapOn = map.checked && !side && rs.length > 0, paid = price.checked ? rs.reduce((a, r) => a + (r.harga || 0), 0) : 0;
     if (side) {
       const rows = list.length > 2 ? 2 : 1, ch = (H - 250 - 170) / rows;
@@ -342,7 +345,7 @@
       const song = setlist.value ? '' : (tally(rs, r => r.setlist) || [''])[0];
       const dates = rs.map(r => r.date).sort(), first = ms.map(x => x.date).sort()[0];
       if (song && !sets.length) lines.push(`paling sering pas ${song}`);
-      if (list.length && first) lines.push(`pertama ${[n2(ms, 'ts') && '2s', n2(ms, 'ck') && 'cheki'].filter(Boolean).join('/')}: ${short(first)}`);
+      if (list.length && first) lines.push(`pertama kali foto ${list.length > 1 ? 'bareng' : 'berdua'}: ${short(first)}`);
       if (setlist.value && dates.length) lines.push(`nontonnya ${short(dates[0])} – ${short(dates[dates.length - 1])}`);
       if (setlist.value) { const seat = (tally(rs, r => r.seat, seatTie) || [''])[0]; if (seat) lines.push(`kursi andalan: ${seat}`); }
       if (!list.length) {
@@ -455,5 +458,7 @@
   find.addEventListener('input', chips);
   [mode, extra, size].forEach(s => s.addEventListener('change', refresh));
   [year, month, setlist].forEach(s => s.addEventListener('change', refresh));
+  // rangkuman berubah karena Restore: baca ulang
+  window.addEventListener('wrapped-sums', () => { loadSums(); if (box.open) { summaries(); later(); } });
   make.onclick = card;
 })();
