@@ -16,6 +16,7 @@
   size.append(new Option('Story 9:16', '1920'), new Option('Feed 4:5', '1350'));
   const price = el('input', {type: 'checkbox'}), map = el('input', {type: 'checkbox', checked: true});
   const stubs = el('input', {type: 'checkbox', checked: true}), extra = el('input', {type: 'file', accept: 'image/*'});
+  const songs = el('input', {type: 'checkbox', checked: true});
   const memo = el('input', {type: 'text', maxLength: 70, placeholder: 'mis. makasih udah nemenin setahun ini'}), who = el('div', {}), find = el('input', {type: 'search', placeholder: 'Cari member…'});
   const names = new Set();
   const grid = el('div', {}), note = el('small', {}), make = el('button', {type: 'button', className: 'btn main', textContent: 'Buat kartu'});
@@ -25,7 +26,7 @@
     el('label', {}, 'Tahun ', year), el('label', {}, 'Bulan ', month), el('label', {}, 'Setlist ', setlist), el('label', {}, 'Ukuran ', size),
     el('label', {}, 'Catatanmu ', memo),
     el('small', {textContent: 'Member (maksimal 4, kosong = semua)'}), find, who, el('label', {}, 'Mode ', mode),
-    el('label', {}, map, ' Tampilkan peta kursi'), el('label', {}, stubs, ' Tempel sobekan tiket'),
+    el('label', {}, map, ' Tampilkan peta kursi'), el('label', {}, stubs, ' Tempel sobekan tiket'), el('label', {}, songs, ' Daftar setlist yang ditonton'),
     el('label', {}, 'Foto tambahan (mis. tumpukan tiket) ', extra),
     el('small', {textContent: 'Tiket dan foto tambahan tidak muncul di mode Sejajar. Foto tambahan hanya dipakai di kartu ini, tidak disimpan.'}), el('label', {}, price, ' Tampilkan total harga tiket'), note, grid, make));
   document.querySelector('#view-crud .tools').append(box);
@@ -207,13 +208,17 @@
         scribble(c, x + 235, y + 68, HAND(c, n, x + 235, y + 56, 60, INK, 440));
         pile(c, mine, x + 5, y + 82, 460, ch - 200);
         HAND(c, `nonton dia ${d.rs.length}x`, x + 235, y + ch - 66, 52, RED, 440);
-        HAND(c, `2shot ${n2(d.ms, 'ts')}, ceki ${n2(d.ms, 'ck')}`, x + 235, y + ch - 20, 42, INK, 440);
+        HAND(c, `${n2(d.ms, 'ts')}x 2s, ${n2(d.ms, 'ck')}x cheki`, x + 235, y + ch - 20, 42, INK, 440);
       });
     } else {
       const lines = [];
+      const seenSets = Object.entries(rs.reduce((o, r) => (r.setlist && (o[r.setlist] = (o[r.setlist] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const sets = songs.checked && !setlist.value && !(mapOn && H < 1500) ? seenSets.slice(0, 6) : [];
+      const more = sets.length ? seenSets.length - sets.length : 0;
+      const setsH = sets.length ? 56 + Math.ceil(sets.length / 2) * 46 + (more ? 40 : 0) : 0;
       const song = setlist.value ? '' : (tally(rs, r => r.setlist) || [''])[0];
       const dates = rs.map(r => r.date).sort(), first = ms.map(x => x.date).sort()[0];
-      if (song) lines.push(`paling sering pas ${song}`);
+      if (song && !sets.length) lines.push(`paling sering pas ${song}`);
       if (list.length && first) lines.push(`pertama ketemu: ${short(first)}`);
       if (setlist.value && dates.length) lines.push(`nontonnya ${short(dates[0])} – ${short(dates[dates.length - 1])}`);
       if (setlist.value) { const seat = (tally(rs, r => r.seat, seatTie) || [''])[0]; if (seat) lines.push(`kursi andalan: ${seat}`); }
@@ -221,7 +226,7 @@
         const top = (tally(ms, x => x.member) || [''])[0];
         if (top) lines.push(`paling sering ketemu ${top}`);
       }
-      const below = 190 + lines.length * 52 + (mapOn ? (H > 1500 ? 350 : 260) : 0) + (memo.value.trim() ? 200 : 130);
+      const below = 190 + setsH + lines.length * 52 + (mapOn ? (H > 1500 ? 350 : 260) : 0) + (memo.value.trim() ? 200 : 130);
       const byDate = [...rs].sort((a, b) => a.date.localeCompare(b.date));
       const tix = stubs.checked && !(mapOn && H < 1500) ? [...new Set([byDate[0], byDate[byDate.length - 1]])].filter(Boolean) : [];
       const top = 250, ph = H - top - below - (tix.length ? 200 : 0);
@@ -231,9 +236,16 @@
       const big = list.length ? `udah nonton ${list.length > 1 ? 'mereka' : 'dia'} ${rs.length}x` : `udah ke teater ${rs.length}x`;
       HAND(c, big, mid, y, 96, INK, 860);
       c.font = `700 96px ${CARD_H}`;
-      HAND(c, `2shot ${n2(ms, 'ts')}  ·  ceki ${n2(ms, 'ck')}`, mid, y + 70, 54, RED);
+      HAND(c, `${n2(ms, 'ts')}x 2s  ·  ${n2(ms, 'ck')}x cheki`, mid, y + 70, 54, RED);
       y += 130;
       lines.forEach(t => { HAND(c, t, mid, y, 44, INK, 860); y += 52; });
+      if (sets.length) {
+        scribble(c, mid, y + 14, HAND(c, 'setlist yang udah ditonton', mid, y, 44, RED, 860));
+        y += 56;
+        sets.forEach(([name, n], i) => HAND(c, `✓ ${name} (${n}x)`, i % 2 ? mid + 20 : 160, y + Math.floor(i / 2) * 46, 40, INK, 420, 'left'));
+        y += Math.ceil(sets.length / 2) * 46;
+        if (more) { HAND(c, `+ ${more} setlist lagi`, mid, y, 36, '#6d6678'); y += 40; }
+      }
       if (mapOn) {
         const counts = {};
         rs.forEach(r => counts[r.seat] = (counts[r.seat] || 0) + 1);
