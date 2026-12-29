@@ -12,8 +12,8 @@
   const kind = select([['', '2-Shot & cheki'], ['ts', '2-Shot'], ['ck', 'Cheki']]);
   const from = select([['', 'Semua'], ['teater', 'Teater'], ['event', 'Event'], ['solo', 'Solo']]);
   const size = select([['1350', 'Feed 4:5'], ['1920', 'Story 9:16'], ['1080', 'Kotak 1:1'], ['land', 'Landscape 16:9']]);
-  const per = select([['4', '4'], ['6', '6'], ['9', '9'], ['12', '12']]); per.value = '9';
-  const theme = select([['hang', 'Gantungan'], ['pink', 'Pink'], ['book', 'Krem'], ['dark', 'Gelap']]);
+  const per = select([['4', '4'], ['6', '6'], ['9', '9'], ['10', '10'], ['12', '12']]); per.value = '9';
+  const theme = select([['hang', 'Gantungan'], ['night', 'Gantungan malam'], ['pink', 'Pink'], ['book', 'Krem'], ['dark', 'Gelap']]);
   const title = el('input', {type: 'text', maxLength: 40, placeholder: 'teks bebas (kosong = otomatis)'});
   const caps = el('input', {type: 'checkbox', checked: true});
   const crop = el('input', {type: 'checkbox', checked: true});
@@ -96,20 +96,38 @@
   // gantungan: tali berlampu dengan polaroid dijepit. Ujung tali setinggi di kiri dan kanan, jadi nyambung antar slide.
   function hang(c, W, H, list, per, first) {
     const g = c.createRadialGradient(W / 2, H * .4, 100, W / 2, H / 2, Math.max(W, H) * .75);
-    g.addColorStop(0, '#caa47e'); g.addColorStop(1, '#6e4f3c');
+    const night = theme.value === 'night';
+    g.addColorStop(0, night ? '#5a1f3a' : '#c49a74'); g.addColorStop(1, night ? '#140a14' : '#4e3529');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // acak tapi tetap (sama tiap dibuat ulang)
+    const rnd = i => { const v = Math.sin(i * 127.1 + 3) * 43758.5; return v - Math.floor(v); };
+    for (let i = 0; i < 2600; i++) { c.fillStyle = i % 2 ? 'rgba(255,240,220,.07)' : 'rgba(60,35,20,.07)'; c.fillRect(rnd(i) * W, rnd(i + 9000) * H, 3, 3); }
+    const leaf = (x, y, a, len) => {
+      c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#8fa882';
+      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(len / 2, -len / 3, len, 0); c.quadraticCurveTo(len / 2, len / 3, 0, 0); c.fill(); c.restore();
+    };
+    const vine = (x, y, dx, dy) => { // sulur di pojok
+      c.strokeStyle = '#718a66'; c.lineWidth = 5; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + dx * 180, y + dy * 30, x + dx * 230, y + dy * 190); c.stroke();
+      for (let i = 1; i < 8; i++) {
+        const t = i / 8, px = x + dx * (360 * t * (1 - t) + 230 * t * t), py = y + dy * (60 * t * (1 - t) + 190 * t * t);
+        leaf(px, py, Math.atan2(dy, dx) + (i % 2 ? 1 : -.7), 62 - i * 3);
+      }
+    };
+    vine(-10, 10, 1, 1); vine(W + 10, 10, -1, 1);
+    const heart = (x, y, z) => { c.fillStyle = 'rgba(255,214,220,.75)'; c.font = `${z}px serif`; c.textAlign = 'center'; c.fillText('\u2665', x, y); };
+    [[.14, .11, 40], [.2, .07, 24], [.82, .12, 34], [.87, .08, 22]].forEach(([x, y, z]) => heart(W * x, H * y, z));
     const top = H * .17, land = W > H;
     const rows = land ? (per > 4 ? 2 : 1) : Math.ceil(per / 3), cols = Math.ceil(per / rows);
     const rh = (H - top - 30) / rows, cw = W / cols, sag = Math.min(60, rh * .14);
     const rope = (x, r) => top + r * rh + 4 * sag * (x / W) * (1 - x / W);
     for (let r = 0; r < rows; r++) {
-      c.strokeStyle = '#4a3426'; c.lineWidth = 3; c.beginPath();
+      c.strokeStyle = night ? '#a98a78' : '#4a3426'; c.lineWidth = 3; c.beginPath();
       for (let x = 0; x <= W; x += 20) x ? c.lineTo(x, rope(x, r)) : c.moveTo(x, rope(x, r));
       c.stroke();
-      for (let x = 30; x < W; x += 60) { // lampu
-        const y = rope(x, r) + 9, l = c.createRadialGradient(x, y, 0, x, y, 30);
+      for (let x = 30; x < W; x += 48) { // lampu
+        const y = rope(x, r) + 9, l = c.createRadialGradient(x, y, 0, x, y, 42);
         l.addColorStop(0, 'rgba(255,244,190,.95)'); l.addColorStop(.2, 'rgba(255,205,100,.55)'); l.addColorStop(1, 'rgba(255,190,80,0)');
-        c.fillStyle = l; c.fillRect(x - 30, y - 30, 60, 60);
+        c.fillStyle = l; c.fillRect(x - 42, y - 42, 84, 84);
       }
     }
     list.forEach((p, i) => {
@@ -130,9 +148,22 @@
       c.fillStyle = '#6b4a2c'; c.fillRect(-9, 2, 18, 5);
       c.restore();
     });
+    if (!first) { // slide lanjutan: rentang tanggal di ruang judul
+      const a = fmtDate(list[0].date), z = fmtDate(list[list.length - 1].date);
+      c.fillStyle = '#fff6e8'; c.textAlign = 'center'; c.font = '700 64px Caveat'; c.fillText(a === z ? a : `${a} - ${z}`, W / 2, top * .68);
+    }
     if (first) {
       c.fillStyle = '#fff6e8'; c.textAlign = 'center';
-      fitTxt(c, heading(), W - 100, land ? 110 : 130, 700, 'Caveat'); c.fillText(heading(), W / 2, top * .72);
+      fitTxt(c, heading(), W * .56, land ? 120 : 140, 700, 'Caveat');
+      // judul seperti tali dibentuk: bayangan, benang pink tebal, lalu kilau tipis
+      const t = heading(), x = W / 2, y = top * .72;
+      c.save(); c.lineJoin = c.lineCap = 'round';
+      c.shadowColor = 'rgba(30,10,10,.55)'; c.shadowBlur = 10; c.shadowOffsetY = 8;
+      c.strokeStyle = '#d9607f'; c.lineWidth = 9; c.strokeText(t, x, y);
+      c.shadowColor = 'transparent';
+      c.fillStyle = '#f08ca5'; c.fillText(t, x, y);
+      c.setLineDash([7, 9]); c.strokeStyle = 'rgba(255,230,235,.85)'; c.lineWidth = 2; c.strokeText(t, x, y);
+      c.restore();
     }
   }
   async function build() {
@@ -142,12 +173,12 @@
     const items = await Promise.all([...picked.values()].map(async p => ({...p, img: await loadImg(p.photo)})));
     if (crop.checked) items.forEach(p => { if (p.img && p.kind === 'ck') p.img = memberOnly(p.img); });
     const ok = items.filter(p => p.img), n = +per.value, pages = Math.ceil(ok.length / n);
-    const [bg, ink] = {hang: [], pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
+    const [bg, ink] = {hang: [], night: [], pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
     out.replaceChildren(...(ok.length < items.length ? [`${items.length - ok.length} foto gagal dimuat. `] : []));
     for (let pg = 0; pg < pages; pg++) {
       const list = ok.slice(pg * n, (pg + 1) * n), land = size.value === 'land', W = land ? 1920 : 1080, H = land ? 1080 : +size.value;
       const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
-      if (theme.value === 'hang') hang(c, W, H, list, n, !pg);
+      if (theme.value === 'hang' || theme.value === 'night') hang(c, W, H, list, n, !pg);
       else {
       c.fillStyle = bg; c.fillRect(0, 0, W, H);
       c.fillStyle = ink; c.textAlign = 'center';
