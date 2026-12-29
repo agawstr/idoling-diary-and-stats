@@ -249,7 +249,7 @@
     const lum = i => Math.round(px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114);
     for (let i = 0; i < px.length; i += 4) hist[lum(i)]++;
     const at = q => { let sum = 0, v = 0; while (v < 255 && (sum += hist[v]) < n * q) v++; return v; };
-    const lo = Math.min(at(.005), 30), hi = Math.max(at(.995), 238), mid = (at(.5) - lo) / (hi - lo);
+    const terang = at(.995), lo = Math.min(at(.005), 30), hi = terang < 185 ? Math.max(180, terang + 18) : Math.max(terang, 238), mid = (at(.5) - lo) / (hi - lo);
     const lift = Math.min(.55, Math.max(0, .42 - mid) * 2.5); // 0 untuk foto yang sudah cukup terang
     const lut = Array.from({length: 256}, (_, v) => { const x = Math.min(1, Math.max(0, (v - lo) / (hi - lo))); return 255 * (x + lift * x * (1 - x) * (1 - x)); });
     for (let i = 0; i < px.length; i += 4) { // dikali rata, dan tidak ada kanal yang boleh mentok putih
@@ -508,10 +508,6 @@
     const stitch = (x, y, w, h, color) => { c.setLineDash([14, 9]); c.lineDashOffset = (pg * W) % 23; c.lineWidth = 3; c.strokeStyle = color; c.beginPath(); c.roundRect(x, y, w, h, 14); c.stroke(); c.setLineDash([]); };
     const prev = pg > 0, next = pg < pages - 1; // jahitan terus ke halaman sebelah
     [24, 36].forEach(m => { const left = prev ? -60 : m, right = next ? W + 60 : W - m; stitch(left, m, right - left, H - 2 * m, thread); });
-    [prev && 0, next && W].forEach(x => { // selotip yang menyeberang: separuh di tiap slide
-      if (x === false) return;
-      c.save(); c.translate(x, H * .93); c.fillStyle = 'rgba(233,219,188,.9)'; c.fillRect(-52, -17, 104, 34); c.restore();
-    });
     s = 97 + pg;
     const shadow = on => { c.shadowColor = on ? 'rgba(10,25,50,.32)' : 'transparent'; c.shadowBlur = 18; c.shadowOffsetY = 8; };
     // judul di label kain
