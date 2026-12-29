@@ -57,4 +57,4 @@ const stor = (() => {
   return api;
 })();
 // halaman utama dijalankan setelah penyimpanan siap (data sudah ada di memori)
-stor.ready.then(() => { const s = document.createElement('script'); s.src = 'assets/js/admin-main.js'; s.onload = () => { const w = document.createElement('script'); w.src = 'assets/js/wrapped-custom.js'; document.body.appendChild(w); }; document.body.appendChild(s); });
+stor.ready.then(() => { const s = document.createElement('script'); s.src = 'assets/js/admin-main.js'; s.onload = () => { const w = document.createElement('script'); w.src = 'assets/js/wrapped-custom.js'; w.onload = () => { const f = document.createElement('script'); f.src = 'assets/js/rekap-foto.js'; document.body.appendChild(f); }; document.body.appendChild(w); }; document.body.appendChild(s); });
