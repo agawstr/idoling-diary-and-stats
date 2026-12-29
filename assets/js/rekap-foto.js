@@ -130,7 +130,7 @@
     const heart = (x, y, z) => { c.fillStyle = 'rgba(255,214,220,.75)'; c.font = `${z}px serif`; c.textAlign = 'center'; c.fillText('\u2665', x, y); };
     [[.14, .11, 40], [.2, .07, 24], [.82, .12, 34], [.87, .08, 22]].forEach(([x, y, z]) => heart(W * x, H * y, z));
     const top = H * .17, land = W > H;
-    const rows = land ? (per > 4 ? 2 : 1) : Math.ceil(per / 3), cols = Math.ceil(per / rows);
+    const rows = land ? (per <= 4 ? 1 : per <= 12 ? 2 : 3) : Math.ceil(per / (per <= 12 ? 3 : per <= 20 ? 4 : 5)), cols = Math.ceil(per / rows);
     const rh = (H - top - 30) / rows, cw = W / cols, sag = Math.min(60, rh * .14);
     const rope = (x, r) => top + r * rh + 4 * sag * (x / W) * (1 - x / W);
     for (let r = 0; r < rows; r++) {
@@ -148,10 +148,10 @@
       const x = W / 2 + (i % cols - (n - 1) / 2) * cw, tilt = [-4, 3, -2, 4, -3, 2][i % 6] * Math.PI / 180;
       const foot = caps.checked ? 78 : 48, maxW = cw * .86 - 20, maxH = rh - sag - foot - 30;
       const k = Math.min(maxW / p.img.width, maxH / p.img.height), w = p.img.width * k, h = p.img.height * k;
-      const fw = Math.max(w + 20, Math.min(cw * .8, 190));
+      const b = Math.max(6, w * .025), fw = w + 2 * b;
       c.save(); c.translate(x, rope(x, r)); c.rotate(tilt);
       c.shadowColor = 'rgba(30,15,5,.45)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
-      c.fillStyle = '#fffdf8'; c.fillRect(-fw / 2, 8, fw, h + foot + 10);
+      c.fillStyle = '#fffdf8'; c.fillRect(-fw / 2, 18 - b, fw, h + foot + b);
       c.shadowColor = 'transparent';
       c.drawImage(p.img, -w / 2, 18, w, h);
       c.fillStyle = '#2b2a4c'; c.textAlign = 'center';
@@ -204,9 +204,9 @@
       }
     }
     const polaroid = (p, x, y, w, a) => {
-      const h = w * 1.12, b = w * .06, foot = w * .22;
+      const h = w * 1.12, b = w * .025, foot = w * .2;
       c.save(); c.translate(x, y); c.rotate(a); shadow();
-      c.fillStyle = '#f4efe4'; c.fillRect(-w / 2 - b, -(h + foot) / 2 - b, w + 2 * b, h + foot + 2 * b);
+      c.fillStyle = '#f4efe4'; c.fillRect(-w / 2 - b, -(h + foot) / 2 - b, w + 2 * b, h + foot + b);
       c.shadowColor = 'transparent';
       const m = p.img, k = Math.max(w / m.width, h / m.height), sw = w / k, sh = h / k;
       c.drawImage(m, (m.width - sw) / 2, (m.height - sh) / 3, sw, sh, -w / 2, -(h + foot) / 2, w, h);
@@ -300,19 +300,20 @@
         const s = Math.min(aw / k, ah / Math.ceil(list.length / k) * .75);
         if (s > best) { best = s; cols = k; }
       }
-      const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = ah / rows, cap = 44;
+      const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = ah / rows, cap = 68;
       list.forEach((p, i) => {
         const r = Math.floor(i / cols), inRow = Math.min(cols, list.length - r * cols);
         const cx = W / 2 + (i % cols - (inRow - 1) / 2) * cw, cy = 170 + (r + .5) * ch;
         const k = Math.min((cw - 36) / p.img.width, (ch - 36 - cap) / p.img.height), w = p.img.width * k, h = p.img.height * k;
         c.save(); c.translate(cx, cy); c.rotate((i % 2 ? 1.5 : -1.5) * Math.PI / 180);
         c.shadowColor = 'rgba(0,0,0,.25)'; c.shadowBlur = 14; c.shadowOffsetY = 6;
-        c.fillStyle = '#fff'; c.fillRect(-w / 2 - 10, -(h + cap) / 2 - 10, w + 20, h + cap + 20);
+        c.fillStyle = '#fff'; const b = Math.max(6, w * .025);
+        c.fillRect(-w / 2 - b, -(h + cap) / 2 - b, w + 2 * b, h + cap + b);
         c.shadowColor = 'transparent';
         c.drawImage(p.img, -w / 2, -(h + cap) / 2, w, h); // pas di bingkai, tidak dipotong lagi
         if (cap) {
           const t = (caps.checked ? p.member.split(' ')[0] + ', ' : '') + fmtDate(p.date);
-          c.fillStyle = '#2b2a4c'; fitTxt(c, t, w, 34, 700, 'Caveat', 14); c.fillText(t, 0, (h + cap) / 2 - 6, w);
+          c.fillStyle = '#2b2a4c'; fitTxt(c, t, w, 34, 700, 'Caveat', 14); c.fillText(t, 0, (h + cap) / 2 - cap * .32, w);
         }
         c.restore();
       });
