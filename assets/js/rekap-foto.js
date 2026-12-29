@@ -1,5 +1,6 @@
 /* assets/js/rekap-foto.js — Rekap foto (khusus admin): pilih foto sendiri, dibagi jadi beberapa halaman siap posting. */
 (() => {
+  const fmtDate = d => d.split('-').reverse().join('.'); // khusus rekap foto: 28.12.2026
   const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const select = list => el('select', {}, ...list.map(([v, t]) => new Option(t, v)));
   const all = () => [
@@ -13,13 +14,13 @@
   const from = select([['', 'Semua'], ['teater', 'Teater'], ['event', 'Event'], ['solo', 'Solo']]);
   const size = select([['1350', 'Feed 4:5'], ['1920', 'Story 9:16'], ['1080', 'Kotak 1:1'], ['land', 'Landscape 16:9']]);
   const per = select([['4', '4'], ['6', '6'], ['9', '9'], ['10', '10'], ['12', '12'], ['20', '20'], ['30', '30']]); per.value = '9';
-  const theme = select([['scrap', 'Scrapbook'], ['dump', 'Photo dump'], ['collage', 'Kolase'], ['table', 'Meja'], ['hang', 'Gantungan'], ['night', 'Gantungan malam'], ['pink', 'Binder pink'], ['book', 'Binder krem'], ['dark', 'Binder hitam']]);
+  const theme = select([['scrap', 'Scrapbook denim'], ['baby', 'Scrapbook baby blue'], ['dump', 'Photo dump'], ['collage', 'Kolase'], ['table', 'Meja'], ['hang', 'Gantungan'], ['night', 'Gantungan malam'], ['pink', 'Binder pink'], ['book', 'Binder krem'], ['dark', 'Binder hitam']]);
   const split = select([['', 'Tidak dipisah'], ['cat', 'Kategori (rulet, cheki, event)'], ['setlist', 'Setlist'], ['event', 'Nama event'], ['month', 'Bulan']]);
   let group = ''; // judul kelompok yang sedang digambar
   const groupOf = p => ({cat: p.cat, setlist: p.setlist || p.event || 'Lainnya', event: p.event || 'Di luar event', month: `${MON_ID[+p.date.slice(5, 7) - 1]} ${p.date.slice(0, 4)}`})[split.value] || '';
   const title = el('input', {type: 'text', maxLength: 40, placeholder: 'teks bebas (kosong = otomatis)'});
   const caps = el('input', {type: 'checkbox', checked: true});
-  const crop = el('input', {type: 'checkbox', checked: true});
+  const crop = el('input', {type: 'checkbox', checked: true}), light = el('input', {type: 'checkbox', checked: true});
   const grid = el('div', {}), note = el('small', {}), out = el('div', {});
   grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;max-height:320px;overflow:auto';
   const NKEY = 'rekap_foto_tulisan', notes = el('details', {}), ticket = el('input', {type: 'checkbox', checked: true});
@@ -37,7 +38,7 @@
     btn('Pilih semua yang tampil', () => { shown.forEach(p => picked.set(p.photo, p)); paint(); }), btn('Kosongkan', () => { picked.clear(); paint(); }),
     note, grid, notes, el('label', {}, ticket, ' Selipkan sobekan tiket (tema Meja)'),
     el('label', {}, 'Judul ', title), el('label', {}, 'Ukuran ', size), el('label', {}, 'Pisah slide per ', split), el('label', {}, 'Foto per halaman ', per), el('label', {}, 'Tema ', theme),
-    el('label', {}, every, ' Kolase: tanggal di semua foto'), el('label', {}, caps, ' Tulis nama member'), el('label', {}, crop, ' Cheki: foto member saja'), btn('Buat kartu', build, 'btn main'), out));
+    el('label', {}, every, ' Kolase: tanggal di semua foto'), el('label', {}, caps, ' Tulis nama member'), el('label', {}, crop, ' Cheki: foto member saja'), el('label', {}, light, ' Perbaiki cahaya otomatis'), btn('Buat kartu', build, 'btn main'), out));
   document.querySelector('#view-crud .tools').append(box);
 
   function fill(sel, first, values, text = v => v) {
@@ -105,6 +106,24 @@
     const mid = (right - left) / (bottom - top) > .85 ? Math.round((left + right) / 2) : left, out = el('canvas', {width: right - mid - 4, height: bottom - top - 4});
     out.getContext('2d').drawImage(im, mid + 2, top + 2, out.width, out.height, 0, 0, out.width, out.height);
     return out;
+  }
+  // cahaya otomatis, lembut: rentang gelap-terang direntangkan, foto gelap diangkat. Hanya terang/kontras, isi foto tidak diubah.
+  function fixLight(im) {
+    const cv = el('canvas', {width: im.width, height: im.height}), c = cv.getContext('2d', {willReadFrequently: true});
+    c.drawImage(im, 0, 0);
+    const d = c.getImageData(0, 0, cv.width, cv.height), px = d.data, hist = new Array(256).fill(0), n = px.length / 4;
+    const lum = i => Math.round(px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114);
+    for (let i = 0; i < px.length; i += 4) hist[lum(i)]++;
+    const at = q => { let sum = 0, v = 0; while (v < 255 && (sum += hist[v]) < n * q) v++; return v; };
+    const lo = Math.min(at(.005), 30), hi = Math.max(at(.995), 220), mid = Math.min(.95, Math.max(.05, (at(.5) - lo) / (hi - lo)));
+    const gamma = Math.min(1.12, Math.max(.72, Math.log(.46) / Math.log(mid)));
+    const lut = Array.from({length: 256}, (_, v) => 255 * Math.pow(Math.min(1, Math.max(0, (v - lo) / (hi - lo))), gamma));
+    for (let i = 0; i < px.length; i += 4) { // dikali rata supaya warna kulit tidak bergeser
+      const l = lum(i), k = l ? lut[l] / l : 1;
+      px[i] *= k; px[i + 1] *= k; px[i + 2] *= k;
+    }
+    c.putImageData(d, 0, 0);
+    return cv;
   }
   // gantungan: tali berlampu dengan polaroid dijepit. Ujung tali setinggi di kiri dan kanan, jadi nyambung antar slide.
   function hang(c, W, H, list, per, first) {
@@ -255,7 +274,7 @@
       const m = p.img, k = Math.max(w / m.width, h / m.height), cw = w / k, ch = h / k;
       c.drawImage(m, (m.width - cw) / 2, (m.height - ch) * .25, cw, ch, -w / 2, -(h + foot) / 2, w, h);
       if (date) {
-        const [yy, mm, dd] = p.date.split('-'), t = (memo[p.photo] || '').trim() || `${dd} . ${mm} . ${yy}`;
+        const t = (memo[p.photo] || '').trim() || fmtDate(p.date);
         c.fillStyle = '#17131a'; c.textAlign = 'center'; c.textBaseline = 'middle';
         fitTxt(c, t, w * .9, Math.round(foot * .55), 400, "'Permanent Marker'", 14); c.fillText(t, 0, h / 2, w * .9);
       }
@@ -316,7 +335,7 @@
       const name = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] : fmtDate(p.date));
       tape(name, x + w / 2, y + h - 34, w * .82, 50, 32, (R() - .5) * .09);
       const [, mm, dd] = p.date.split('-');
-      if (caps.checked) tape(`${dd}/${mm}`, x + 50, y + 26, 82, 34, 21, -.12 + R() * .08);
+      if (caps.checked) tape(`${dd}.${mm}`, x + 50, y + 26, 82, 34, 21, -.12 + R() * .08);
       if (!i && !pg) { // hati digambar tangan
         c.save(); c.translate(x + w - 42, y + 42); c.rotate(.2); c.strokeStyle = '#e8174f'; c.lineWidth = 7; c.lineCap = 'round';
         c.beginPath(); c.moveTo(0, 24); c.bezierCurveTo(-48, -6, -22, -40, 0, -12); c.bezierCurveTo(20, -42, 50, -8, -5, 29); c.stroke(); c.restore();
@@ -327,80 +346,48 @@
     c.fillStyle = ink; c.textAlign = 'right'; c.textBaseline = 'alphabetic'; c.font = "34px 'Permanent Marker'";
     c.fillText([count('ts') && `${count('ts')} two-shot`, count('ck') && `${count('ck')} cheki`].filter(Boolean).join(' + ') + (pages > 1 ? `   hal. ${pg + 1}/${pages}` : ''), W - 56, H - 56);
   }
-  // scrapbook: buku spiral, kertas kotak-kotak, sobekan, bingkai perangko, judul huruf guntingan
+  // scrapbook bersih: kain denim pudar (atau baby blue), jahitan, bingkai putih
   function scrap(c, W, H, list, pg, pages) {
     let s = 23 + pg;
     const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    const RED = '#7d2630', CREAM = '#fbefc9', GREEN = '#5f8f74', INK = '#2a1d1c';
-    const shadow = on => { c.shadowColor = on ? 'rgba(30,8,8,.4)' : 'transparent'; c.shadowBlur = 14; c.shadowOffsetX = 3; c.shadowOffsetY = 7; };
-    c.fillStyle = RED; c.fillRect(0, 0, W, H);
-    for (let x = 0; x < W; x += 64) { c.fillStyle = 'rgba(255,215,200,.11)'; c.fillRect(x, 0, 32, H); }
-    for (let y = 0; y < H; y += 64) { c.fillStyle = 'rgba(255,215,200,.11)'; c.fillRect(0, y, W, 32); }
-    const torn = (x, y, w, h, color) => { // kertas bertepi sobek
-      const pts = [], side = (ax, ay, bx, by) => { const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 14); for (let i = 0; i < n; i++) pts.push([ax + (bx - ax) * i / n + R() * 9 - 4.5, ay + (by - ay) * i / n + R() * 9 - 4.5]); };
-      side(x, y, x + w, y); side(x + w, y, x + w, y + h); side(x + w, y + h, x, y + h); side(x, y + h, x, y);
-      c.beginPath(); pts.forEach(([px, py]) => c.lineTo(px, py)); c.closePath(); c.fillStyle = color; shadow(1); c.fill(); shadow(0);
-    };
-    // lembar bergaris di belakang foto
-    torn(96, 196, W - 130, H - 268, CREAM);
-    for (let x = 130; x < W - 70; x += 74) { c.fillStyle = 'rgba(95,143,116,.35)'; c.fillRect(x, 204, 14, H - 284); c.fillRect(x + 22, 204, 4, H - 284); }
-    for (let y = 40; y < H - 20; y += 62) { // spiral
-      c.fillStyle = '#2b0b10'; c.beginPath(); c.arc(62, y, 11, 0, 7); c.fill();
-      c.strokeStyle = '#e4ddd2'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(-6, y - 12); c.quadraticCurveTo(30, y - 22, 62, y); c.stroke();
+    const baby = theme.value === 'baby', INK = '#1f3352';
+    const [base, thread, foot] = baby ? ['#b9d2e8', '#ffffff', INK] : ['#587a9e', '#d9a66a', '#f4f1ea'];
+    c.fillStyle = base; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 26; i++) { // bagian yang pudar
+      const x = R() * W, y = R() * H, r = 120 + R() * 320, g = c.createRadialGradient(x, y, 0, x, y, r), light = i % 3;
+      g.addColorStop(0, light ? 'rgba(235,243,250,.2)' : 'rgba(15,35,65,.14)'); g.addColorStop(1, light ? 'rgba(235,243,250,0)' : 'rgba(15,35,65,0)');
+      c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
     }
-    const star = (x, y, r, color) => {
-      c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .28 : r; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
-      c.closePath(); c.fillStyle = color; shadow(1); c.fill(); shadow(0);
-    };
-    const x0 = 116, y0 = 222, aw = W - x0 - 52, ah = H - y0 - 100;
+    c.lineWidth = 2; // serat miring kain jeans
+    for (let x = -H; x < W; x += 6) { c.strokeStyle = `rgba(255,255,255,${.04 + R() * .09})`; c.beginPath(); c.moveTo(x, H); c.lineTo(x + H, 0); c.stroke(); }
+    for (let i = 0; i < W * H / 40; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(10,30,60,.13)'; c.fillRect(R() * W, R() * H, 2, 2 + R() * 5); }
+    const stitch = (x, y, w, h, color) => { c.setLineDash([14, 9]); c.lineWidth = 3; c.strokeStyle = color; c.beginPath(); c.roundRect(x, y, w, h, 14); c.stroke(); c.setLineDash([]); };
+    stitch(24, 24, W - 48, H - 48, thread); stitch(36, 36, W - 72, H - 72, thread);
+    const shadow = on => { c.shadowColor = on ? 'rgba(10,25,50,.32)' : 'transparent'; c.shadowBlur = 18; c.shadowOffsetY = 8; };
+    // judul di label kain
+    fitTxt(c, heading(), W - 260, 82, 700, 'Caveat');
+    const lw = Math.max(420, c.measureText(heading()).width + 110);
+    shadow(1); c.fillStyle = '#f6f2ea'; c.fillRect((W - lw) / 2, 68, lw, 116); shadow(0);
+    stitch((W - lw) / 2 + 10, 78, lw - 20, 96, '#8fa9c4');
+    c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(heading(), W / 2, 128);
+    const x0 = 62, y0 = 214, aw = W - 124, ah = H - y0 - 104;
     let cols = 1, best = 0;
     for (let k = 1; k <= list.length; k++) { const v = Math.min(aw / k, ah / Math.ceil(list.length / k) * .8); if (v > best) { best = v; cols = k; } }
     const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = ah / rows;
     list.forEach((p, i) => {
-      const r = Math.floor(i / cols), n = Math.min(cols, list.length - r * cols), x = x0 + aw / 2 + (i % cols - (n - 1) / 2) * cw, y = y0 + (r + .5) * ch;
-      const w = Math.round(Math.min(cw - 20, ch * .88)), h = Math.round(ch - 26), style = (i + r) % 3; // 0 perangko, 1 sobekan, 2 polaroid
-      c.save(); c.translate(x, y); c.rotate((R() - .5) * .09);
-      if (style === 0) { // gigi perangko dilubangi di kanvas sendiri
-        const st = el('canvas', {width: w, height: h}), q = st.getContext('2d');
-        q.fillStyle = '#fffaf0'; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'destination-out';
-        for (let u = 0; u <= w; u += w / 14) for (const v of [0, h]) { q.beginPath(); q.arc(u, v, 8, 0, 7); q.fill(); }
-        for (let v = 0; v <= h; v += h / 16) for (const u of [0, w]) { q.beginPath(); q.arc(u, v, 8, 0, 7); q.fill(); }
-        shadow(1); c.drawImage(st, -w / 2, -h / 2); shadow(0);
-      } else if (style === 1) torn(-w / 2, -h / 2, w, h, '#fffdf6');
-      else { shadow(1); c.fillStyle = '#fffdf6'; c.fillRect(-w / 2, -h / 2, w, h); shadow(0); }
-      const m = p.img, fw = w - 28, fh = h - 70, k = Math.max(fw / m.width, fh / m.height), sw = fw / k, sh = fh / k;
-      c.drawImage(m, (m.width - sw) / 2, (m.height - sh) * .25, sw, sh, -fw / 2, -h / 2 + 14, fw, fh);
+      const r = Math.floor(i / cols), n = Math.min(cols, list.length - r * cols);
+      const w = Math.min(cw - 24, ch * .9), h = ch - 24;
+      c.save(); c.translate(W / 2 + (i % cols - (n - 1) / 2) * cw, y0 + (r + .5) * ch); c.rotate((R() - .5) * .035);
+      shadow(1); c.fillStyle = '#fdfcf9'; c.fillRect(-w / 2, -h / 2, w, h); shadow(0);
+      const m = p.img, fw = w - 24, fh = h - 68, k = Math.max(fw / m.width, fh / m.height), sw = fw / k, sh = fh / k;
+      c.drawImage(m, (m.width - sw) / 2, (m.height - sh) * .25, sw, sh, -fw / 2, -h / 2 + 12, fw, fh);
       const t = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] : fmtDate(p.date));
-      c.fillStyle = INK; c.textAlign = 'center'; fitTxt(c, t, fw, 30, 400, "'Permanent Marker'", 13); c.fillText(t, 0, h / 2 - 20, fw);
-      if (style === 2) { c.fillStyle = 'rgba(226,170,150,.85)'; c.rotate(-.06); c.fillRect(-46, -h / 2 - 14, 92, 30); }
+      c.fillStyle = INK; fitTxt(c, t, fw, 36, 700, 'Caveat', 14); c.fillText(t, 0, h / 2 - 28, fw);
       c.restore();
-      if (i % 3 === 1) star(x + w / 2 - 8, y - h / 2 + 12, 34, '#f7c33c');
     });
-    const disc = (x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
-    const flower = (x, y, color) => { shadow(1); for (let k = 0; k < 6; k++) disc(x + Math.cos(k * 1.047) * 25, y + Math.sin(k * 1.047) * 25, 21, color); shadow(0); disc(x, y, 17, '#f7c33c'); };
-    const button = (x, y) => { shadow(1); disc(x, y, 34, '#e8a98a'); shadow(0); disc(x, y, 25, '#d98e6d'); for (const u of [-8, 8]) for (const v of [-8, 8]) disc(x + u, y + v, 4, '#5a2a20'); };
-    const heart = (x, y) => { c.save(); c.translate(x, y); c.rotate(-.2); shadow(1); c.fillStyle = '#d6293f'; c.beginPath(); c.moveTo(0, 30); c.bezierCurveTo(-62, -8, -26, -48, 0, -16); c.bezierCurveTo(26, -48, 62, -8, 0, 30); c.fill(); shadow(0); c.restore(); };
-    const stickers = [(x, y) => flower(x, y, '#f4a9bd'), button, heart, (x, y) => flower(x, y, '#fffaf0')];
-    let j = 0;
-    for (let r = 1; r < rows; r++) for (let k = 1; k < cols; k++) stickers[j++ % 4](x0 + k * cw, y0 + r * ch - 6);
-    const ds = list.map(p => p.date).sort(), span = ds[0] === ds[ds.length - 1] ? fmtDate(ds[0]) : `${fmtDate(ds[0])} - ${fmtDate(ds[ds.length - 1])}`;
-    c.save(); c.translate(330, H - 50); c.rotate(-.035); torn(-215, -30, 430, 60, CREAM);
-    c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; fitTxt(c, span, 390, 36, 700, 'Caveat', 14); c.fillText(span, 0, 2, 390); c.restore();
-    // judul: tiap huruf digunting dari kertas berbeda
-    const chars = [...heading().toUpperCase()], step = Math.min(78, (W - 180) / chars.length);
-    const looks = [[CREAM, RED, 'Georgia'], [RED, '#fff', 'sans-serif'], ['#fff', INK, "'Permanent Marker'"], [GREEN, '#fff', 'Georgia'], ['#f4a9bd', INK, 'sans-serif']];
-    chars.forEach((t, i) => {
-      if (t === ' ') return;
-      const [paper, ink, font] = looks[i % looks.length];
-      c.save(); c.translate(W / 2 + 28 + (i - (chars.length - 1) / 2) * step, 112 + R() * 14 - 7); c.rotate((R() - .5) * .24);
-      torn(-step * .47, -step * .64, step * .94, step * 1.28, paper);
-      c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${step * .9}px ${font}`; c.fillText(t, 0, 3, step * .84); c.restore();
-    });
-    [[130, 205, 42], [W - 62, 62, 32], [W - 96, H - 118, 26]].forEach(([x, y, r]) => star(x, y, r, '#f7c33c'));
     const count = k => list.filter(p => p.kind === k).length;
-    torn(W - 500, H - 78, 440, 58, '#fffdf6');
-    c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = "28px 'Permanent Marker'";
-    c.fillText([count('ts') && `${count('ts')} two-shot`, count('ck') && `${count('ck')} cheki`].filter(Boolean).join(' + ') + (pages > 1 ? `  ${pg + 1}/${pages}` : ''), W - 280, H - 48, 410);
+    c.fillStyle = foot; c.font = '700 36px Caveat';
+    c.fillText([count('ts') && `${count('ts')} two-shot`, count('ck') && `${count('ck')} cheki`].filter(Boolean).join(' + ') + (pages > 1 ? `   ${pg + 1}/${pages}` : ''), W / 2, H - 72);
   }
   // photo dump: foto bertepi sobek memenuhi kartu, judul dapat kotak sendiri supaya tidak menutupi muka
   function dump(c, W, H, list) {
@@ -465,20 +452,21 @@
     await cardFonts();
     const items = await Promise.all([...picked.values()].map(async p => ({...p, img: await loadImg(p.photo)})));
     if (crop.checked) items.forEach(p => { if (p.img && p.kind === 'ck') p.img = memberOnly(p.img); });
+    if (light.checked) items.forEach(p => { if (p.img) p.img = fixLight(p.img); });
     const ok = items.filter(p => p.img), n = theme.value === 'collage' ? 9 : +per.value;
     await document.fonts.load("40px 'Permanent Marker'").catch(() => {});
     const groups = new Map();
     ok.forEach(p => { const k = groupOf(p); groups.has(k) || groups.set(k, []); groups.get(k).push(p); });
     const slides = [...groups].flatMap(([name, list]) => Array.from({length: Math.ceil(list.length / n)}, (_, i) => ({name, first: !i, list: list.slice(i * n, (i + 1) * n)})));
     const pages = slides.length;
-    const [bg, ink] = {dump: [], scrap: [], collage: [], table: [], hang: [], night: [], pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
+    const [bg, ink] = {dump: [], scrap: [], baby: [], collage: [], table: [], hang: [], night: [], pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
     out.replaceChildren(...(ok.length < items.length ? [`${items.length - ok.length} foto gagal dimuat. `] : []));
     for (let pg = 0; pg < pages; pg++) {
       const {name, first, list} = slides[pg]; group = name;
       const land = size.value === 'land', W = land ? 1920 : 1080, H = land ? 1080 : +size.value;
       const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
       if (theme.value === 'dump') dump(c, W, H, list);
-      else if (theme.value === 'scrap') scrap(c, W, H, list, pg, pages);
+      else if (theme.value === 'scrap' || theme.value === 'baby') scrap(c, W, H, list, pg, pages);
       else if (theme.value === 'collage') collage(c, W, H, list);
       else if (theme.value === 'table') table(c, W, H, list, first, !pg);
       else if (theme.value === 'hang' || theme.value === 'night') hang(c, W, H, list, n, first);
