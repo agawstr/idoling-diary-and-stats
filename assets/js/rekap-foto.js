@@ -30,15 +30,20 @@
   document.head.append(el('link', {rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap'}));
   const picked = new Map(); // foto -> data, urutan pilih = urutan di kartu
   let shown = [];
+  const photoRow = el('div', {}), groupRow = el('div', {}), orderBox = el('div', {});
+  photoRow.style.cssText = groupRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0';
+  const editor = el('div', {}), gallery = el('div', {});
   const btn = (text, fn, cls = 'btn-s') => el('button', {type: 'button', className: cls, textContent: text, onclick: fn});
   const box = el('details', {className: 'pubopt'});
+  const step = (name, ...kids) => { const d = el('details', {open: true}, el('summary', {textContent: name}), ...kids); d.style.margin = '10px 0'; return d; };
   box.append(el('summary', {textContent: 'Rekap foto'}), el('div', {className: 'pubopt-b'},
-    el('label', {}, 'Tahun ', year), el('label', {}, 'Bulan ', month), el('label', {}, 'Setlist ', setlist), el('label', {}, 'Member ', member),
-    el('label', {}, 'Jenis ', kind), el('label', {}, 'Dari ', from),
-    btn('Pilih semua yang tampil', () => { shown.forEach(p => picked.set(p.photo, p)); paint(); }), btn('Kosongkan', () => { picked.clear(); paint(); }),
-    note, grid, notes, el('label', {}, ticket, ' Selipkan sobekan tiket (tema Meja)'),
-    el('label', {}, 'Judul ', title), el('label', {}, 'Ukuran ', size), el('label', {}, 'Pisah slide per ', split), el('label', {}, 'Foto per halaman ', per), el('label', {}, 'Tema ', theme),
-    el('label', {}, every, ' Kolase: tanggal di semua foto'), el('label', {}, caps, ' Tulis nama member'), el('label', {}, crop, ' Cheki: foto member saja'), el('label', {}, light, ' Perbaiki cahaya otomatis'), btn('Buat kartu', build, 'btn main'), out));
+    step('1. Pilih foto', el('label', {}, 'Tahun ', year), el('label', {}, 'Bulan ', month), el('label', {}, 'Setlist ', setlist), el('label', {}, 'Member ', member),
+      el('label', {}, 'Jenis ', kind), el('label', {}, 'Dari ', from),
+      btn('Pilih semua yang tampil', () => { shown.forEach(p => picked.set(p.photo, p)); paint(); }), btn('Kosongkan', () => { picked.clear(); editor.replaceChildren(); paint(); }), note, grid),
+    step('2. Susun', el('label', {}, 'Pisah slide per ', split), orderBox, editor, notes),
+    step('3. Gaya', gallery, el('label', {}, 'Tema ', theme), el('label', {}, 'Judul ', title), el('label', {}, 'Ukuran ', size), el('label', {}, 'Foto per halaman ', per),
+      el('label', {}, ticket, ' Selipkan sobekan tiket (tema Meja)'), el('label', {}, every, ' Kolase: tanggal di semua foto'), el('label', {}, caps, ' Tulis nama member'),
+      el('label', {}, crop, ' Cheki: foto member saja'), el('label', {}, light, ' Perbaiki cahaya otomatis'), btn('Buat kartu', build, 'btn main'), out)));
   document.querySelector('#view-crud .tools').append(box);
 
   function fill(sel, first, values, text = v => v) {
@@ -47,7 +52,55 @@
     sel.value = values.includes(old) ? old : '';
   }
   const uniq = list => [...new Set(list.filter(Boolean))].sort();
+  let groupOrder = [];
+  const groupNames = () => {
+    const now = [...new Set([...picked.values()].map(groupOf))];
+    return [...groupOrder.filter(k => now.includes(k)), ...now.filter(k => !groupOrder.includes(k))];
+  };
+  // geser-susun (mouse dan sentuh): tahan satu kotak, geser ke posisi kotak lain
+  function sortable(row, node, done) {
+    node.style.cssText += ';touch-action:none;cursor:grab;user-select:none';
+    node.onpointerdown = e => {
+      e.preventDefault(); node.style.opacity = '.5';
+      let moved = false; const x0 = e.clientX, y0 = e.clientY;
+      const move = ev => {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
+        moved = true;
+        const to = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-key]');
+        if (!to || to === node || to.parentNode !== row) return;
+        const kids = [...row.children];
+        kids.indexOf(node) < kids.indexOf(to) ? to.after(node) : to.before(node);
+      };
+      const end = () => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+        node.style.opacity = ''; if (!moved) return node.tap?.();
+        done([...row.children].map(n => n.dataset.key)); paint();
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    };
+    return node;
+  }
+  function paintOrder() {
+    photoRow.replaceChildren(...[...picked.values()].map(p => {
+      const img = el('img', {src: p.photo, alt: p.member, draggable: false});
+      img.style.cssText = 'width:56px;height:72px;object-fit:cover;display:block;border-radius:5px;pointer-events:none';
+      const tile = el('div', {title: `${p.member}, ${fmtDate(p.date)}`}, img);
+      tile.dataset.key = p.photo; tile.tap = () => adjust(p);
+      return sortable(photoRow, tile, keys => {
+        const old = new Map(picked); picked.clear(); keys.forEach(k => picked.set(k, old.get(k)));
+      });
+    }));
+    groupRow.replaceChildren(...(split.value ? groupNames() : []).map((name, i) => {
+      const chip = el('div', {textContent: `☰ ${i + 1}. ${name}`});
+      chip.dataset.key = name; chip.style.cssText = 'padding:8px 12px;border:1px solid currentColor;border-radius:999px';
+      return sortable(groupRow, chip, keys => { groupOrder = keys; });
+    }));
+    orderBox.replaceChildren(...(picked.size ? [el('small', {textContent: 'Geser foto untuk menyusun. Ketuk foto untuk mengatur potongannya.'}), photoRow] : []),
+      ...(picked.size && split.value ? [el('small', {textContent: 'Geser untuk mengurutkan kelompok slide.'}), groupRow] : []));
+  }
   function paint() {
+    paintOrder();
+    save(); clearTimeout(paint.t); paint.t = setTimeout(thumbs, 500);
     const order = [...picked.keys()];
     [...grid.children].forEach((b, i) => {
       const n = order.indexOf(shown[i].photo);
@@ -229,7 +282,7 @@
       c.fillStyle = '#f4efe4'; c.fillRect(-w / 2 - b, -(h + foot) / 2 - b, w + 2 * b, h + foot + b);
       c.shadowColor = 'transparent';
       const m = p.img, k = Math.max(w / m.width, h / m.height), sw = w / k, sh = h / k;
-      c.drawImage(m, (m.width - sw) / 2, (m.height - sh) / 3, sw, sh, -w / 2, -(h + foot) / 2, w, h);
+      putPhoto(c, m, -w / 2, -(h + foot) / 2, w, h, 1 / 3);
       const t = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] + ', ' : '') + fmtDate(p.date);
       c.fillStyle = '#29253d'; c.textAlign = 'center'; fitTxt(c, t, w, Math.round(w * .11), 700, 'Caveat', 12);
       c.fillText(t, 0, (h + foot) / 2 - foot * .25, w); c.restore();
@@ -272,7 +325,7 @@
       c.fillStyle = '#fbf8f0'; c.fillRect(-w / 2 - b, -(h + foot) / 2 - b, w + 2 * b, h + foot + b);
       c.shadowColor = 'transparent';
       const m = p.img, k = Math.max(w / m.width, h / m.height), cw = w / k, ch = h / k;
-      c.drawImage(m, (m.width - cw) / 2, (m.height - ch) * .25, cw, ch, -w / 2, -(h + foot) / 2, w, h);
+      putPhoto(c, m, -w / 2, -(h + foot) / 2, w, h);
       if (date) {
         const t = (memo[p.photo] || '').trim() || fmtDate(p.date);
         c.fillStyle = '#17131a'; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -325,7 +378,7 @@
       if (p) {
         const m = p.img, fw = w - 20, fh = h - 24, k = Math.max(fw / m.width, fh / m.height), sw = fw / k, sh = fh / k;
         c.save(); c.translate(x + w / 2 + R() * 6 - 3, y + h / 2 + 2); c.rotate((R() - .5) * .025);
-        c.drawImage(m, (m.width - sw) / 2, (m.height - sh) * .25, sw, sh, -fw / 2, -fh / 2, fw, fh); c.restore();
+        putPhoto(c, m, -fw / 2, -fh / 2, fw, fh); c.restore();
       }
       // kilau plastik + jahitan kantong
       c.fillStyle = 'rgba(255,255,255,.1)'; c.beginPath(); c.moveTo(x + w * .55, y); c.lineTo(x + w * .78, y); c.lineTo(x + w * .3, y + h); c.lineTo(x + w * .07, y + h); c.fill();
@@ -380,7 +433,7 @@
       c.save(); c.translate(W / 2 + (i % cols - (n - 1) / 2) * cw, y0 + (r + .5) * ch); c.rotate((R() - .5) * .035);
       shadow(1); c.fillStyle = '#fdfcf9'; c.fillRect(-w / 2, -h / 2, w, h); shadow(0);
       const m = p.img, fw = w - 24, fh = h - 68, k = Math.max(fw / m.width, fh / m.height), sw = fw / k, sh = fh / k;
-      c.drawImage(m, (m.width - sw) / 2, (m.height - sh) * .25, sw, sh, -fw / 2, -h / 2 + 12, fw, fh);
+      putPhoto(c, m, -fw / 2, -h / 2 + 12, fw, fh);
       const t = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] : fmtDate(p.date));
       c.fillStyle = INK; fitTxt(c, t, fw, 36, 700, 'Caveat', 14); c.fillText(t, 0, h / 2 - 28, fw);
       c.restore();
@@ -415,7 +468,7 @@
           c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 16; c.fillStyle = '#fff'; c.fill(); c.shadowColor = 'transparent';
           c.save(); c.clip();
           const m = p.img, q = Math.max((w + 20) / m.width, (ch + 20) / m.height), sw = (w + 20) / q, sh = (ch + 20) / q;
-          c.drawImage(m, (m.width - sw) / 2, (m.height - sh) * .2, sw, sh, -w / 2 - 10, -ch / 2 - 10, w + 20, ch + 20); c.restore();
+          putPhoto(c, m, -w / 2 - 10, -ch / 2 - 10, w + 20, ch + 20, .2); c.restore();
           c.lineWidth = 11; c.strokeStyle = '#fdfbf6'; c.stroke();
           const t = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] : fmtDate(p.date));
           if (t) {
@@ -446,38 +499,141 @@
       c.restore();
     });
   }
+  // potongan per foto (x, y: 0 sampai 1; z: perbesar), disimpan bersama susunan
+  const focus = {}, ready = new Map();
+  const hash = t => { let h = 5381; for (let i = 0; i < t.length; i += 1 + (t.length >> 12)) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return `${h.toString(36)}-${t.length}`; };
+  function putPhoto(c, m, x, y, w, h, vy = .25) {
+    const f = focus[m.fid] || {x: .5, y: vy, z: 1}, k = Math.max(w / m.width, h / m.height) * f.z, sw = w / k, sh = h / k;
+    c.drawImage(m, (m.width - sw) * f.x, (m.height - sh) * f.y, sw, sh, x, y, w, h);
+  }
+  async function prepare(p) { // muat + potong cheki + cahaya, sekali saja per kombinasi opsi
+    const key = [hash(p.photo), crop.checked, light.checked].join();
+    if (!ready.has(key)) ready.set(key, loadImg(p.photo).then(im => {
+      if (!im) return null;
+      if (crop.checked && p.kind === 'ck') im = memberOnly(im);
+      if (light.checked) im = fixLight(im);
+      im.fid = hash(p.photo);
+      return im;
+    }));
+    return {...p, img: await ready.get(key)};
+  }
+  async function adjust(p) {
+    const {img} = await prepare(p);
+    if (!img) return;
+    const f = focus[img.fid] ||= {x: .5, y: .25, z: 1};
+    const cv = el('canvas', {width: 480, height: 600}), c = cv.getContext('2d'), zoom = el('input', {type: 'range', min: 1, max: 2.5, step: .05, value: f.z});
+    cv.style.cssText = 'width:240px;height:300px;touch-action:none;cursor:move;display:block;border-radius:8px';
+    const show = () => putPhoto(c, img, 0, 0, 480, 600);
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); cv.last = [e.clientX, e.clientY]; };
+    cv.onpointermove = e => {
+      if (!cv.last || !e.buttons) return;
+      const k = Math.max(240 / img.width, 300 / img.height) * f.z, move = (v, d, room) => room > 1 ? Math.min(1, Math.max(0, v - d / room)) : v;
+      f.x = move(f.x, e.clientX - cv.last[0], img.width * k - 240); f.y = move(f.y, e.clientY - cv.last[1], img.height * k - 300);
+      cv.last = [e.clientX, e.clientY]; show();
+    };
+    cv.onpointerup = () => { cv.last = null; save(); };
+    zoom.oninput = () => { f.z = +zoom.value; show(); save(); };
+    editor.replaceChildren(el('small', {textContent: `${p.member}: geser gambar, atau perbesar.`}), cv, el('label', {}, 'Perbesar ', zoom),
+      btn('Kembalikan', () => { delete focus[img.fid]; save(); editor.replaceChildren(); }), btn('Selesai', () => { editor.replaceChildren(); thumbs(); }));
+    show();
+  }
+  // 2. susunan tersimpan di browser (foto dicatat lewat sidik pendek, bukan isi fotonya)
+  const SKEY = 'rekap_foto_susunan';
+  const fields = () => ({year, month, setlist, member, kind, from, size, split, per, theme, title, ticket, every, caps, crop, light});
+  let restored = false;
+  function save() {
+    if (!restored) return;
+    const ui = Object.fromEntries(Object.entries(fields()).map(([k, e]) => [k, e.type === 'checkbox' ? e.checked : e.value]));
+    try { localStorage.setItem(SKEY, JSON.stringify({ui, picks: [...picked.keys()].map(hash), groupOrder, focus})); } catch (e) {}
+  }
+  function restore() {
+    if (restored) return;
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SKEY)); } catch (e) {}
+    if (d) {
+      refresh(); // isi dulu daftar pilihan filter
+      Object.entries(fields()).forEach(([k, e]) => { if (k in d.ui) e[e.type === 'checkbox' ? 'checked' : 'value'] = d.ui[k]; });
+      const byId = new Map(all().map(p => [hash(p.photo), p]));
+      d.picks.forEach(id => { const p = byId.get(id); if (p) picked.set(p.photo, p); });
+      groupOrder = d.groupOrder || []; Object.assign(focus, d.focus);
+    }
+    restored = true;
+  }
+  // tema dipilih lewat gambar kecil dari fotomu sendiri
+  gallery.style.cssText = 'display:flex;gap:8px;overflow-x:auto;padding:4px 0';
+  let turn = 0;
+  async function thumbs() {
+    const mine = ++turn;
+    if (!picked.size) return gallery.replaceChildren(el('small', {textContent: 'Pilih foto dulu untuk melihat contoh tema.'}));
+    await cardFonts();
+    const items = (await Promise.all([...picked.values()].slice(0, 9).map(prepare))).filter(p => p.img);
+    if (mine !== turn || !items.length) return;
+    const chosen = theme.value, tiles = [...theme.options].map(o => {
+      const b = el('button', {type: 'button', onclick: () => { theme.value = o.value; save(); [...gallery.children].forEach(n => mark(n)); }}, el('canvas', {width: 120, height: 150}), el('div', {textContent: o.text}));
+      b.value = o.value; b.style.cssText = 'flex:none;width:132px;padding:4px;background:none;color:inherit;border:3px solid transparent;border-radius:10px;font-size:12px';
+      return b;
+    });
+    const mark = b => { b.style.borderColor = b.value === theme.value ? '#ff2a5f' : 'transparent'; b.setAttribute('aria-pressed', b.value === theme.value); };
+    tiles.forEach(mark); gallery.replaceChildren(...tiles);
+    for (const b of tiles) {
+      await new Promise(r => setTimeout(r));
+      if (mine !== turn) return;
+      const keep = theme.value; theme.value = b.value; // draw membaca tema aktif
+      const big = draw({list: items, first: true, name: ''}, 0, 1, b.value === 'collage' ? 9 : +per.value, 1080, 1350);
+      theme.value = keep;
+      b.firstChild.getContext('2d').drawImage(big, 0, 0, 120, 150);
+    }
+  }
+  function draw({name, first, list}, pg, pages, n, W, H) {
+    group = name;
+    const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d'), t = theme.value;
+    list = list.slice(0, n);
+    if (t === 'dump') dump(c, W, H, list);
+    else if (t === 'scrap' || t === 'baby') scrap(c, W, H, list, pg, pages);
+    else if (t === 'collage') collage(c, W, H, list);
+    else if (t === 'table') table(c, W, H, list, first, !pg);
+    else if (t === 'hang' || t === 'night') hang(c, W, H, list, n, first);
+    else binder(c, W, H, list, n, pg, pages);
+    group = '';
+    return cv;
+  }
   async function build() {
     if (!picked.size) return alert('Pilih foto dulu.');
     out.replaceChildren('Membuat kartu…');
     await cardFonts();
-    const items = await Promise.all([...picked.values()].map(async p => ({...p, img: await loadImg(p.photo)})));
-    if (crop.checked) items.forEach(p => { if (p.img && p.kind === 'ck') p.img = memberOnly(p.img); });
-    if (light.checked) items.forEach(p => { if (p.img) p.img = fixLight(p.img); });
+    const items = await Promise.all([...picked.values()].map(prepare));
     const ok = items.filter(p => p.img), n = theme.value === 'collage' ? 9 : +per.value;
     await document.fonts.load("40px 'Permanent Marker'").catch(() => {});
     const groups = new Map();
     ok.forEach(p => { const k = groupOf(p); groups.has(k) || groups.set(k, []); groups.get(k).push(p); });
-    const slides = [...groups].flatMap(([name, list]) => Array.from({length: Math.ceil(list.length / n)}, (_, i) => ({name, first: !i, list: list.slice(i * n, (i + 1) * n)})));
+    const rank = groupNames();
+    const slides = [...groups].sort((a, b) => rank.indexOf(a[0]) - rank.indexOf(b[0])).flatMap(([name, list]) => Array.from({length: Math.ceil(list.length / n)}, (_, i) => ({name, first: !i, list: list.slice(i * n, (i + 1) * n)})));
     const pages = slides.length;
-    const [bg, ink] = {dump: [], scrap: [], baby: [], collage: [], table: [], hang: [], night: [], pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
     out.replaceChildren(...(ok.length < items.length ? [`${items.length - ok.length} foto gagal dimuat. `] : []));
+    const land = size.value === 'land', W = land ? 1920 : 1080, H = land ? 1080 : +size.value, cards = [];
     for (let pg = 0; pg < pages; pg++) {
-      const {name, first, list} = slides[pg]; group = name;
-      const land = size.value === 'land', W = land ? 1920 : 1080, H = land ? 1080 : +size.value;
-      const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
-      if (theme.value === 'dump') dump(c, W, H, list);
-      else if (theme.value === 'scrap' || theme.value === 'baby') scrap(c, W, H, list, pg, pages);
-      else if (theme.value === 'collage') collage(c, W, H, list);
-      else if (theme.value === 'table') table(c, W, H, list, first, !pg);
-      else if (theme.value === 'hang' || theme.value === 'night') hang(c, W, H, list, n, first);
-      else binder(c, W, H, list, n, pg, pages);
+      const cv = draw(slides[pg], pg, pages, n, W, H);
+      group = slides[pg].name; const text = heading(); group = '';
+      const file = `rekap-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${pg + 1}.png`;
       cv.style.cssText = `width:100%;max-width:${land ? 520 : 300}px;height:auto;display:block;border-radius:10px`;
-      const file = `rekap-${heading().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${pg + 1}.png`;
-      const text = heading();
+      cards.push({cv, file});
       out.append(cv, btn(`Bagikan halaman ${pg + 1}`, () => openShare({title: 'Bagikan rekap', formats: false, file, text, render: async () => cv}), 'btn main'));
     }
-    group = '';
+    if (pages > 1) {
+      // berkas disiapkan sekarang: menu bagikan HP harus dibuka langsung dari ketukan
+      const files = await Promise.all(cards.map(async ({cv, file}) => new File([await new Promise(r => cv.toBlob(r, 'image/png'))], file, {type: 'image/png'})));
+      const download = () => files.forEach((f, i) => setTimeout(() => {
+        const a = el('a', {href: URL.createObjectURL(f), download: f.name});
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }, i * 400));
+      out.prepend(btn(`Bagikan semua (${pages} halaman)`, () => {
+        if (navigator.canShare?.({files})) navigator.share({files}).catch(e => { if (e.name !== 'AbortError') download(); });
+        else download();
+      }, 'btn main'));
+    }
   }
-  box.addEventListener('toggle', () => { if (box.open) refresh(); });
+  box.addEventListener('toggle', () => { if (box.open) { restore(); refresh(); } });
+  box.addEventListener('change', e => { save(); if ([caps, crop, light, per, ticket, every, title].includes(e.target)) thumbs(); });
+  split.addEventListener('change', () => { groupOrder = []; paint(); });
   [year, month, setlist, member, kind, from].forEach(s => s.addEventListener('change', refresh));
 })();
