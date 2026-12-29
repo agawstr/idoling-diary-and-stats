@@ -169,6 +169,10 @@
     const W = im.width, H = im.height, cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d', {willReadFrequently: true});
     c.drawImage(im, 0, 0);
     const px = c.getImageData(0, 0, W, H).data, at = i => [px[i * 4], px[i * 4 + 1], px[i * 4 + 2]];
+    let putih = 0; // bingkai asli: jalur paling atas putih polos (tembok terang di foto tidak lolos)
+    const rows = Math.round(H * .03);
+    for (let i = rows * W; i < 2 * rows * W; i++) putih += Math.min(...at(i)) >= 245 ? 1 : 0;
+    if (putih < rows * W * .93) return null;
     let foot = 0; // tepi bawah foto: baris terakhir yang hampir penuh terisi
     for (let y = 0; y < H * .85; y++) {
       let n = 0;
@@ -203,24 +207,36 @@
     if (!queue.length) return null;
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     queue.forEach(i => { const x = i % W, y = i / W | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
-    const pad = Math.ceil(W * .03), w = x1 - x0 + 1 + 2 * pad, h = y1 - y0 + 1 + 2 * pad;
+    const pad = Math.ceil(W * .035), w = x1 - x0 + 1 + 2 * pad, h = y1 - y0 + 1 + 2 * pad;
     const ink = el('canvas', {width: w, height: h}), ic = ink.getContext('2d'), data = ic.createImageData(w, h);
     queue.forEach(i => data.data.set([...at(i), 255], ((i / W | 0) - y0 + pad) * w * 4 + (i % W - x0 + pad) * 4));
     ic.putImageData(data, 0, 0);
-    const white = el('canvas', {width: w, height: h}), wc = white.getContext('2d'), r = W * .012;
-    for (let a = 0; a < 16; a++) wc.drawImage(ink, Math.cos(a * Math.PI / 8) * r, Math.sin(a * Math.PI / 8) * r);
-    wc.globalCompositeOperation = 'source-in'; wc.fillStyle = '#fff'; wc.fillRect(0, 0, w, h);
-    wc.globalCompositeOperation = 'source-over'; wc.drawImage(ink, 0, 0);
-    return white;
+    // goresan ditebalkan, lalu pinggiran putih dan garis gelap tipis di luarnya supaya terbaca di latar apa pun
+    const grow = (src, r, color) => {
+      const o = el('canvas', {width: w, height: h}), g = o.getContext('2d');
+      for (let a = 0; a < 16; a++) g.drawImage(src, Math.cos(a * Math.PI / 8) * r, Math.sin(a * Math.PI / 8) * r);
+      if (color) { g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
+      else g.drawImage(src, 0, 0);
+      return o;
+    };
+    const bold = grow(ink, W * .004), white = grow(bold, W * .014, '#fff'), out = grow(white, W * .005, 'rgba(35,15,45,.85)');
+    out.getContext('2d').drawImage(white, 0, 0); out.getContext('2d').drawImage(bold, 0, 0);
+    return out;
   }
   // stiker digambar paling akhir supaya tidak tertimpa foto atau selotip lain
-  const later = [];
+  const later = [], stiker = {}; // atur manual per foto: x, y (0 sampai 1), k (ukuran), off
+  let hit = null; // kotak stiker terakhir, untuk diseret di pratinjau
   function stick(c, m, x, y, w, h, lift = 0) {
     const s = m.sticker;
-    if (!s) return;
-    const k = Math.min(w * .84 / s.width, h * .28 / s.height), sw = s.width * k, sh = s.height * k, at = c.getTransform();
+    const u = stiker[m.fid] || {};
+    hit = null;
+    if (!s || u.off) return;
+    const k = Math.min(Math.min(w * .96 / s.width, h * .34 / s.height) * (u.k || 1), w / s.width, h / s.height), sw = s.width * k, sh = s.height * k, at = c.getTransform();
+    const keep = (v, half, len) => Math.min(len - half, Math.max(half, v)); // selalu utuh di dalam foto
+    const cx = x + keep(u.x == null ? w / 2 : u.x * w, sw / 2, w), cy = y + keep(u.y == null ? h - lift - sh / 2 - h * .015 : u.y * h, sh / 2, h);
+    hit = {cx, cy, sw, sh};
     later.push(() => {
-      c.save(); c.setTransform(at); c.translate(x + w / 2, y + h - lift - sh / 2 - h * .05); c.rotate(-.05);
+      c.save(); c.setTransform(at); c.translate(cx, cy); c.rotate(-.05);
       c.shadowColor = 'rgba(15,8,20,.6)'; c.shadowBlur = 8; c.shadowOffsetY = 4;
       c.drawImage(s, -sw / 2, -sh / 2, sw, sh); c.restore();
     });
@@ -603,17 +619,31 @@
     const cv = el('canvas', {width: 480, height: Math.round(480 / (ratios[img.fid] || .75))}), c = cv.getContext('2d'), zoom = el('input', {type: 'range', min: 1, max: 2.5, step: .05, value: f.z});
     cv.style.cssText = 'width:240px;height:auto;touch-action:none;cursor:move;display:block;border-radius:8px';
     const show = () => { putPhoto(c, img, 0, 0, cv.width, cv.height); later.splice(0).forEach(f => f()); };
-    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); cv.last = [e.clientX, e.clientY]; };
+    const point = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+    cv.onpointerdown = e => {
+      cv.setPointerCapture(e.pointerId); cv.last = [e.clientX, e.clientY]; show();
+      const [px, py] = point(e);
+      cv.grab = hit && Math.abs(px - hit.cx) < hit.sw / 2 + 12 && Math.abs(py - hit.cy) < hit.sh / 2 + 12 ? [px - hit.cx, py - hit.cy] : null;
+    };
     cv.onpointermove = e => {
       if (!cv.last || !e.buttons) return;
+      if (cv.grab) {
+        const [px, py] = point(e), u = stiker[img.fid] ||= {};
+        u.x = Math.min(1, Math.max(0, (px - cv.grab[0]) / cv.width)); u.y = Math.min(1, Math.max(0, (py - cv.grab[1]) / cv.height));
+        return show();
+      }
       const vw = 240, vh = cv.height / 2, k = Math.max(vw / img.width, vh / img.height) * f.z, move = (v, d, room) => room > 1 ? Math.min(1, Math.max(0, v - d / room)) : v;
       f.x = move(f.x, e.clientX - cv.last[0], img.width * k - vw); f.y = move(f.y, e.clientY - cv.last[1], img.height * k - vh);
       cv.last = [e.clientX, e.clientY]; show();
     };
     cv.onpointerup = () => { cv.last = null; save(); };
     zoom.oninput = () => { f.z = +zoom.value; show(); save(); };
-    editor.replaceChildren(el('small', {textContent: `${p.member}: geser gambar, atau perbesar.`}), cv, el('label', {}, 'Perbesar ', zoom),
-      btn('Kembalikan', () => { delete focus[img.fid]; save(); editor.replaceChildren(); }), btn('Selesai', () => { editor.replaceChildren(); thumbs(); }));
+    const size = el('input', {type: 'range', min: .5, max: 1.8, step: .05, value: stiker[img.fid]?.k || 1}), hide = el('input', {type: 'checkbox', checked: !!stiker[img.fid]?.off});
+    size.oninput = () => { (stiker[img.fid] ||= {}).k = +size.value; show(); save(); };
+    hide.onchange = () => { (stiker[img.fid] ||= {}).off = hide.checked; show(); save(); };
+    const extra = img.sticker ? [el('label', {}, 'Ukuran tulisan ', size), el('label', {}, hide, ' Sembunyikan tulisan')] : [];
+    editor.replaceChildren(el('small', {textContent: `${p.member}: ${img.sticker ? 'seret tulisannya untuk memindahkan, seret di luar tulisan untuk menggeser foto.' : 'geser gambar, atau perbesar.'}`}), cv, ...extra, el('label', {}, 'Perbesar ', zoom),
+      btn('Kembalikan', () => { delete focus[img.fid]; delete stiker[img.fid]; save(); editor.replaceChildren(); }), btn('Selesai', () => { editor.replaceChildren(); thumbs(); }));
     show();
   }
   // 2. susunan tersimpan di browser (foto dicatat lewat sidik pendek, bukan isi fotonya)
@@ -623,7 +653,7 @@
   function save() {
     if (!restored) return;
     const ui = Object.fromEntries(Object.entries(fields()).map(([k, e]) => [k, e.type === 'checkbox' ? e.checked : e.value]));
-    try { localStorage.setItem(SKEY, JSON.stringify({ui, picks: [...picked.keys()].map(hash), groupOrder, focus})); } catch (e) {}
+    try { localStorage.setItem(SKEY, JSON.stringify({ui, picks: [...picked.keys()].map(hash), groupOrder, focus, stiker})); } catch (e) {}
   }
   function restore() {
     if (restored) return;
@@ -634,7 +664,7 @@
       Object.entries(fields()).forEach(([k, e]) => { if (k in d.ui) e[e.type === 'checkbox' ? 'checked' : 'value'] = d.ui[k]; });
       const byId = new Map(all().map(p => [hash(p.photo), p]));
       d.picks.forEach(id => { const p = byId.get(id); if (p) picked.set(p.photo, p); });
-      groupOrder = d.groupOrder || []; Object.assign(focus, d.focus);
+      groupOrder = d.groupOrder || []; Object.assign(focus, d.focus); Object.assign(stiker, d.stiker);
     }
     restored = true;
   }
