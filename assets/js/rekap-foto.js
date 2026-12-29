@@ -113,7 +113,11 @@
       i.oninput = () => { memo[p.photo] = i.value; try { localStorage.setItem(NKEY, JSON.stringify(memo)); } catch (e) {} };
       return el('label', {}, `${p.member.split(' ')[0]} `, i);
     }));
+    const visible = new Set(shown.map(p => p.photo)), hidden = [...picked.keys()].filter(k => !visible.has(k));
     note.textContent = `${picked.size} foto dipilih, ${shown.length} tampil. Nomor = urutan di kartu.`;
+    // pilihan lama tetap terbawa saat filter diganti: beri tahu, jangan diam-diam
+    if (hidden.length) note.append(el('br', {}), `${hidden.length} foto terpilih ada di luar filter dan tetap masuk kartu. `,
+      btn('Buang yang di luar filter', () => { hidden.forEach(k => picked.delete(k)); paint(); }));
   }
   function refresh() {
     const list = all();
