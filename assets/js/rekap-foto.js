@@ -12,13 +12,16 @@
   const kind = select([['', '2-Shot & cheki'], ['ts', '2-Shot'], ['ck', 'Cheki']]);
   const from = select([['', 'Semua'], ['teater', 'Teater'], ['event', 'Event'], ['solo', 'Solo']]);
   const size = select([['1350', 'Feed 4:5'], ['1920', 'Story 9:16'], ['1080', 'Kotak 1:1'], ['land', 'Landscape 16:9']]);
-  const per = select([['4', '4'], ['6', '6'], ['9', '9'], ['10', '10'], ['12', '12']]); per.value = '9';
-  const theme = select([['hang', 'Gantungan'], ['night', 'Gantungan malam'], ['pink', 'Pink'], ['book', 'Krem'], ['dark', 'Gelap']]);
+  const per = select([['4', '4'], ['6', '6'], ['9', '9'], ['10', '10'], ['12', '12'], ['20', '20'], ['30', '30']]); per.value = '9';
+  const theme = select([['table', 'Meja'], ['hang', 'Gantungan'], ['night', 'Gantungan malam'], ['pink', 'Pink'], ['book', 'Krem'], ['dark', 'Gelap']]);
   const title = el('input', {type: 'text', maxLength: 40, placeholder: 'teks bebas (kosong = otomatis)'});
   const caps = el('input', {type: 'checkbox', checked: true});
   const crop = el('input', {type: 'checkbox', checked: true});
   const grid = el('div', {}), note = el('small', {}), out = el('div', {});
   grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;max-height:320px;overflow:auto';
+  const NKEY = 'rekap_foto_tulisan', notes = el('details', {}), ticket = el('input', {type: 'checkbox', checked: true});
+  let memo = {};
+  try { memo = JSON.parse(localStorage.getItem(NKEY)) || {}; } catch (e) {}
   const picked = new Map(); // foto -> data, urutan pilih = urutan di kartu
   let shown = [];
   const btn = (text, fn, cls = 'btn-s') => el('button', {type: 'button', className: cls, textContent: text, onclick: fn});
@@ -27,7 +30,7 @@
     el('label', {}, 'Tahun ', year), el('label', {}, 'Bulan ', month), el('label', {}, 'Setlist ', setlist), el('label', {}, 'Member ', member),
     el('label', {}, 'Jenis ', kind), el('label', {}, 'Dari ', from),
     btn('Pilih semua yang tampil', () => { shown.forEach(p => picked.set(p.photo, p)); paint(); }), btn('Kosongkan', () => { picked.clear(); paint(); }),
-    note, grid,
+    note, grid, notes, el('label', {}, ticket, ' Selipkan sobekan tiket (tema Meja)'),
     el('label', {}, 'Judul ', title), el('label', {}, 'Ukuran ', size), el('label', {}, 'Foto per halaman ', per), el('label', {}, 'Tema ', theme),
     el('label', {}, caps, ' Tulis nama member'), el('label', {}, crop, ' Cheki: foto member saja'), btn('Buat kartu', build, 'btn main'), out));
   document.querySelector('#view-crud .tools').append(box);
@@ -46,6 +49,11 @@
       b.lastChild.textContent = n < 0 ? '' : n + 1;
       b.setAttribute('aria-pressed', n >= 0);
     });
+    notes.replaceChildren(el('summary', {textContent: 'Tulisan per foto (tema Meja)'}), ...[...picked.values()].map(p => {
+      const i = el('input', {type: 'text', maxLength: 28, value: memo[p.photo] || '', placeholder: fmtDate(p.date)});
+      i.oninput = () => { memo[p.photo] = i.value; try { localStorage.setItem(NKEY, JSON.stringify(memo)); } catch (e) {} };
+      return el('label', {}, `${p.member.split(' ')[0]} `, i);
+    }));
     note.textContent = `${picked.size} foto dipilih, ${shown.length} tampil. Nomor = urutan di kartu.`;
   }
   function refresh() {
@@ -166,6 +174,58 @@
       c.restore();
     }
   }
+  // meja kayu dengan polaroid bertumpuk; foto pilihan pertama jadi favorit (besar, paling atas)
+  function table(c, W, H, list, first) {
+    let s = 7 + list.length;
+    const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    c.fillStyle = '#6b4630'; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 900; i++) { // serat kayu
+      const x = R() * W - 200, y = R() * H;
+      c.strokeStyle = i % 2 ? 'rgba(35,18,8,.22)' : 'rgba(190,140,95,.14)'; c.lineWidth = R() * 3 + .5;
+      c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + 150, y + R() * 14 - 7, x + 300, y + R() * 14 - 7, x + 300 + R() * 400, y); c.stroke();
+    }
+    const shadow = () => { c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 20; c.shadowOffsetX = 6; c.shadowOffsetY = 11; };
+    const top = H * .15, fav = first && list.length > 2 ? list[0] : null, rest = fav ? list.slice(1) : list;
+    // cari grid yang cukup; sel di tengah dikosongkan untuk foto favorit supaya tidak ada foto yang hilang
+    const fw = Math.min(W * .4, (H - top) * .42), mx = W / 2, my = top + (H - top) * .48;
+    let cells = [], cw, ch;
+    for (let cols = 2; cells.length < rest.length; cols++) {
+      cw = (W - 60) / cols;
+      const rows = Math.max(1, Math.round((H - top - 40) / (cw * 1.25)));
+      ch = (H - top - 40) / rows; cells = [];
+      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+        const x = 30 + (k + .5) * cw, y = top + (r + .5) * ch;
+        if (!fav || Math.abs(x - mx) > fw * .62 || Math.abs(y - my) > fw * .74) cells.push([x, y]);
+      }
+    }
+    const polaroid = (p, x, y, w, a) => {
+      const h = w * 1.12, b = w * .06, foot = w * .22;
+      c.save(); c.translate(x, y); c.rotate(a); shadow();
+      c.fillStyle = '#f4efe4'; c.fillRect(-w / 2 - b, -(h + foot) / 2 - b, w + 2 * b, h + foot + 2 * b);
+      c.shadowColor = 'transparent';
+      const m = p.img, k = Math.max(w / m.width, h / m.height), sw = w / k, sh = h / k;
+      c.drawImage(m, (m.width - sw) / 2, (m.height - sh) / 3, sw, sh, -w / 2, -(h + foot) / 2, w, h);
+      const t = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] + ', ' : '') + fmtDate(p.date);
+      c.fillStyle = '#29253d'; c.textAlign = 'center'; fitTxt(c, t, w, Math.round(w * .11), 700, 'Caveat', 12);
+      c.fillText(t, 0, (h + foot) / 2 - foot * .25, w); c.restore();
+    };
+    const pw = Math.min(cw * 1.02, ch * .8);
+    rest.forEach((p, i) => {
+      const [x, y] = cells[Math.floor(i * cells.length / rest.length)];
+      polaroid(p, x + (R() - .5) * cw * .14, y + (R() - .5) * ch * .08, pw * (.94 + R() * .08), (R() - .5) * .28);
+    });
+    if (fav) polaroid(fav, mx, my, fw, .03);
+    const shows = records.filter(r => (!year.value || r.date.startsWith(year.value)) && (!month.value || r.date.slice(5, 7) === month.value) && (!setlist.value || r.setlist === setlist.value)).sort((a, b) => b.date.localeCompare(a.date));
+    if (ticket.checked && first && shows[0]) {
+      const r = shows[0];
+      c.save(); c.translate(W - 230, H - 105); c.rotate(-.09); shadow(); c.fillStyle = '#efb4cf'; c.fillRect(-185, -70, 370, 140); c.shadowColor = 'transparent';
+      c.fillStyle = '#26222a'; c.textAlign = 'left'; c.font = '600 18px sans-serif'; c.fillText('JKT48 THEATER', -160, -36);
+      c.font = 'italic 700 32px Georgia'; c.fillText(r.setlist, -160, 10, 320);
+      c.font = '600 24px sans-serif'; c.fillText(fmtDate(r.date), -160, 48); c.textAlign = 'right'; c.fillText(r.seat || '', 160, 48); c.restore();
+    }
+    for (let i = 0; i < W * H / 25; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.09)'; c.fillRect(R() * W, R() * H, 2, 2); }
+    if (first) { c.fillStyle = '#f7ead6'; c.textAlign = 'center'; fitTxt(c, heading(), W - 100, 116, 700, 'Caveat'); c.fillText(heading(), W / 2, top * .65); }
+  }
   async function build() {
     if (!picked.size) return alert('Pilih foto dulu.');
     out.replaceChildren('Membuat kartu…');
@@ -173,12 +233,13 @@
     const items = await Promise.all([...picked.values()].map(async p => ({...p, img: await loadImg(p.photo)})));
     if (crop.checked) items.forEach(p => { if (p.img && p.kind === 'ck') p.img = memberOnly(p.img); });
     const ok = items.filter(p => p.img), n = +per.value, pages = Math.ceil(ok.length / n);
-    const [bg, ink] = {hang: [], night: [], pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
+    const [bg, ink] = {table: [], hang: [], night: [], pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
     out.replaceChildren(...(ok.length < items.length ? [`${items.length - ok.length} foto gagal dimuat. `] : []));
     for (let pg = 0; pg < pages; pg++) {
       const list = ok.slice(pg * n, (pg + 1) * n), land = size.value === 'land', W = land ? 1920 : 1080, H = land ? 1080 : +size.value;
       const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
-      if (theme.value === 'hang' || theme.value === 'night') hang(c, W, H, list, n, !pg);
+      if (theme.value === 'table') table(c, W, H, list, !pg);
+      else if (theme.value === 'hang' || theme.value === 'night') hang(c, W, H, list, n, !pg);
       else {
       c.fillStyle = bg; c.fillRect(0, 0, W, H);
       c.fillStyle = ink; c.textAlign = 'center';
