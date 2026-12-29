@@ -172,11 +172,11 @@
     const lum = i => Math.round(px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114);
     for (let i = 0; i < px.length; i += 4) hist[lum(i)]++;
     const at = q => { let sum = 0, v = 0; while (v < 255 && (sum += hist[v]) < n * q) v++; return v; };
-    const lo = Math.min(at(.005), 30), hi = Math.max(at(.995), 220), mid = Math.min(.95, Math.max(.05, (at(.5) - lo) / (hi - lo)));
-    const gamma = Math.min(1.12, Math.max(.72, Math.log(.46) / Math.log(mid)));
-    const lut = Array.from({length: 256}, (_, v) => 255 * Math.pow(Math.min(1, Math.max(0, (v - lo) / (hi - lo))), gamma));
-    for (let i = 0; i < px.length; i += 4) { // dikali rata supaya warna kulit tidak bergeser
-      const l = lum(i), k = l ? lut[l] / l : 1;
+    const lo = Math.min(at(.005), 30), hi = Math.max(at(.995), 238), mid = (at(.5) - lo) / (hi - lo);
+    const lift = Math.min(.55, Math.max(0, .42 - mid) * 2.5); // 0 untuk foto yang sudah cukup terang
+    const lut = Array.from({length: 256}, (_, v) => { const x = Math.min(1, Math.max(0, (v - lo) / (hi - lo))); return 255 * (x + lift * x * (1 - x) * (1 - x)); });
+    for (let i = 0; i < px.length; i += 4) { // dikali rata, dan tidak ada kanal yang boleh mentok putih
+      const l = lum(i), top = Math.max(px[i], px[i + 1], px[i + 2]), k = l ? Math.min(lut[l] / l, Math.max(1, 250 / top)) : 1;
       px[i] *= k; px[i + 1] *= k; px[i + 2] *= k;
     }
     c.putImageData(d, 0, 0);
@@ -429,12 +429,12 @@
     c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(heading(), W / 2, 128);
     const x0 = 62, y0 = 214, aw = W - 124, ah = H - y0 - 104;
     let cols = 1, best = 0;
-    for (let k = 1; k <= list.length; k++) { const v = Math.min(aw / k, ah / Math.ceil(list.length / k) * .8); if (v > best) { best = v; cols = k; } }
-    const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = ah / rows;
+    for (let k = 1; k <= list.length; k++) { const v = Math.min(aw / k - 48, (ah / Math.ceil(list.length / k) - 92) * .75); if (v > best) { best = v; cols = k; } }
+    const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = Math.min(ah / rows, best / .75 + 98), up = (ah - rows * ch) / 2;
     list.forEach((p, i) => {
       const r = Math.floor(i / cols), n = Math.min(cols, list.length - r * cols);
-      const w = Math.min(cw - 24, ch * .9), h = ch - 24;
-      c.save(); c.translate(W / 2 + (i % cols - (n - 1) / 2) * cw, y0 + (r + .5) * ch); c.rotate((R() - .5) * .035);
+      const w = best + 24, h = best / .75 + 68;
+      c.save(); c.translate(W / 2 + (i % cols - (n - 1) / 2) * cw, y0 + up + (r + .5) * ch); c.rotate((R() - .5) * .035);
       shadow(1); c.fillStyle = '#fdfcf9'; c.fillRect(-w / 2, -h / 2, w, h); shadow(0);
       const m = p.img, fw = w - 24, fh = h - 68, k = Math.max(fw / m.width, fh / m.height), sw = fw / k, sh = fh / k;
       putPhoto(c, m, -fw / 2, -h / 2 + 12, fw, fh);
@@ -504,9 +504,10 @@
     });
   }
   // potongan per foto (x, y: 0 sampai 1; z: perbesar), disimpan bersama susunan
-  const focus = {}, ready = new Map();
+  const focus = {}, ready = new Map(), ratios = {};
   const hash = t => { let h = 5381; for (let i = 0; i < t.length; i += 1 + (t.length >> 12)) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return `${h.toString(36)}-${t.length}`; };
   function putPhoto(c, m, x, y, w, h, vy = .25) {
+    ratios[m.fid] = w / h;
     const f = focus[m.fid] || {x: .5, y: vy, z: 1}, k = Math.max(w / m.width, h / m.height) * f.z, sw = w / k, sh = h / k;
     c.drawImage(m, (m.width - sw) * f.x, (m.height - sh) * f.y, sw, sh, x, y, w, h);
   }
@@ -525,14 +526,14 @@
     const {img} = await prepare(p);
     if (!img) return;
     const f = focus[img.fid] ||= {x: .5, y: .25, z: 1};
-    const cv = el('canvas', {width: 480, height: 600}), c = cv.getContext('2d'), zoom = el('input', {type: 'range', min: 1, max: 2.5, step: .05, value: f.z});
-    cv.style.cssText = 'width:240px;height:300px;touch-action:none;cursor:move;display:block;border-radius:8px';
-    const show = () => putPhoto(c, img, 0, 0, 480, 600);
+    const cv = el('canvas', {width: 480, height: Math.round(480 / (ratios[img.fid] || .75))}), c = cv.getContext('2d'), zoom = el('input', {type: 'range', min: 1, max: 2.5, step: .05, value: f.z});
+    cv.style.cssText = 'width:240px;height:auto;touch-action:none;cursor:move;display:block;border-radius:8px';
+    const show = () => putPhoto(c, img, 0, 0, cv.width, cv.height);
     cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); cv.last = [e.clientX, e.clientY]; };
     cv.onpointermove = e => {
       if (!cv.last || !e.buttons) return;
-      const k = Math.max(240 / img.width, 300 / img.height) * f.z, move = (v, d, room) => room > 1 ? Math.min(1, Math.max(0, v - d / room)) : v;
-      f.x = move(f.x, e.clientX - cv.last[0], img.width * k - 240); f.y = move(f.y, e.clientY - cv.last[1], img.height * k - 300);
+      const vw = 240, vh = cv.height / 2, k = Math.max(vw / img.width, vh / img.height) * f.z, move = (v, d, room) => room > 1 ? Math.min(1, Math.max(0, v - d / room)) : v;
+      f.x = move(f.x, e.clientX - cv.last[0], img.width * k - vw); f.y = move(f.y, e.clientY - cv.last[1], img.height * k - vh);
       cv.last = [e.clientX, e.clientY]; show();
     };
     cv.onpointerup = () => { cv.last = null; save(); };
