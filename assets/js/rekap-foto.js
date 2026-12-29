@@ -11,10 +11,10 @@
   const year = el('select', {}), month = el('select', {}), setlist = el('select', {}), member = el('select', {});
   const kind = select([['', '2-Shot & cheki'], ['ts', '2-Shot'], ['ck', 'Cheki']]);
   const from = select([['', 'Semua'], ['teater', 'Teater'], ['event', 'Event'], ['solo', 'Solo']]);
-  const size = select([['1350', 'Feed 4:5'], ['1920', 'Story 9:16'], ['1080', 'Kotak 1:1']]);
+  const size = select([['1350', 'Feed 4:5'], ['1920', 'Story 9:16'], ['1080', 'Kotak 1:1'], ['land', 'Landscape 16:9']]);
   const per = select([['4', '4'], ['6', '6'], ['9', '9'], ['12', '12']]); per.value = '9';
-  const theme = select([['pink', 'Pink'], ['book', 'Krem'], ['dark', 'Gelap']]);
-  const title = el('input', {type: 'text', maxLength: 40, placeholder: 'otomatis'});
+  const theme = select([['hang', 'Gantungan'], ['pink', 'Pink'], ['book', 'Krem'], ['dark', 'Gelap']]);
+  const title = el('input', {type: 'text', maxLength: 40, placeholder: 'teks bebas (kosong = otomatis)'});
   const caps = el('input', {type: 'checkbox', checked: true});
   const crop = el('input', {type: 'checkbox', checked: true});
   const grid = el('div', {}), note = el('small', {}), out = el('div', {});
@@ -29,7 +29,7 @@
     btn('Pilih semua yang tampil', () => { shown.forEach(p => picked.set(p.photo, p)); paint(); }), btn('Kosongkan', () => { picked.clear(); paint(); }),
     note, grid,
     el('label', {}, 'Judul ', title), el('label', {}, 'Ukuran ', size), el('label', {}, 'Foto per halaman ', per), el('label', {}, 'Tema ', theme),
-    el('label', {}, caps, ' Tulis nama & tanggal'), el('label', {}, crop, ' Cheki: foto member saja'), btn('Buat kartu', build, 'btn main'), out));
+    el('label', {}, caps, ' Tulis nama member'), el('label', {}, crop, ' Cheki: foto member saja'), btn('Buat kartu', build, 'btn main'), out));
   document.querySelector('#view-crud .tools').append(box);
 
   function fill(sel, first, values, text = v => v) {
@@ -93,6 +93,48 @@
     out.getContext('2d').drawImage(im, mid + 2, top + 2, out.width, out.height, 0, 0, out.width, out.height);
     return out;
   }
+  // gantungan: tali berlampu dengan polaroid dijepit. Ujung tali setinggi di kiri dan kanan, jadi nyambung antar slide.
+  function hang(c, W, H, list, per, first) {
+    const g = c.createRadialGradient(W / 2, H * .4, 100, W / 2, H / 2, Math.max(W, H) * .75);
+    g.addColorStop(0, '#caa47e'); g.addColorStop(1, '#6e4f3c');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    const top = H * .17, land = W > H;
+    const rows = land ? (per > 4 ? 2 : 1) : Math.ceil(per / 3), cols = Math.ceil(per / rows);
+    const rh = (H - top - 30) / rows, cw = W / cols, sag = Math.min(60, rh * .14);
+    const rope = (x, r) => top + r * rh + 4 * sag * (x / W) * (1 - x / W);
+    for (let r = 0; r < rows; r++) {
+      c.strokeStyle = '#4a3426'; c.lineWidth = 3; c.beginPath();
+      for (let x = 0; x <= W; x += 20) x ? c.lineTo(x, rope(x, r)) : c.moveTo(x, rope(x, r));
+      c.stroke();
+      for (let x = 30; x < W; x += 60) { // lampu
+        const y = rope(x, r) + 9, l = c.createRadialGradient(x, y, 0, x, y, 30);
+        l.addColorStop(0, 'rgba(255,244,190,.95)'); l.addColorStop(.2, 'rgba(255,205,100,.55)'); l.addColorStop(1, 'rgba(255,190,80,0)');
+        c.fillStyle = l; c.fillRect(x - 30, y - 30, 60, 60);
+      }
+    }
+    list.forEach((p, i) => {
+      const r = Math.floor(i / cols), n = Math.min(cols, list.length - r * cols);
+      const x = W / 2 + (i % cols - (n - 1) / 2) * cw, tilt = [-4, 3, -2, 4, -3, 2][i % 6] * Math.PI / 180;
+      const foot = caps.checked ? 78 : 48, maxW = cw * .86 - 20, maxH = rh - sag - foot - 30;
+      const k = Math.min(maxW / p.img.width, maxH / p.img.height), w = p.img.width * k, h = p.img.height * k;
+      const fw = Math.max(w + 20, Math.min(cw * .8, 190));
+      c.save(); c.translate(x, rope(x, r)); c.rotate(tilt);
+      c.shadowColor = 'rgba(30,15,5,.45)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
+      c.fillStyle = '#fffdf8'; c.fillRect(-fw / 2, 8, fw, h + foot + 10);
+      c.shadowColor = 'transparent';
+      c.drawImage(p.img, -w / 2, 18, w, h);
+      c.fillStyle = '#2b2a4c'; c.textAlign = 'center';
+      const lines = [fmtDate(p.date), ...(caps.checked ? [p.member.split(' ')[0]] : [])];
+      lines.forEach((t, j) => { fitTxt(c, t, fw - 12, 32, 700, 'Caveat', 14); c.fillText(t, 0, h + 48 + j * 30, fw - 12); });
+      c.fillStyle = '#b9854f'; c.fillRect(-9, -16, 18, 46); // jepit kayu
+      c.fillStyle = '#6b4a2c'; c.fillRect(-9, 2, 18, 5);
+      c.restore();
+    });
+    if (first) {
+      c.fillStyle = '#fff6e8'; c.textAlign = 'center';
+      fitTxt(c, heading(), W - 100, land ? 110 : 130, 700, 'Caveat'); c.fillText(heading(), W / 2, top * .72);
+    }
+  }
   async function build() {
     if (!picked.size) return alert('Pilih foto dulu.');
     out.replaceChildren('Membuat kartu…');
@@ -100,14 +142,16 @@
     const items = await Promise.all([...picked.values()].map(async p => ({...p, img: await loadImg(p.photo)})));
     if (crop.checked) items.forEach(p => { if (p.img && p.kind === 'ck') p.img = memberOnly(p.img); });
     const ok = items.filter(p => p.img), n = +per.value, pages = Math.ceil(ok.length / n);
-    const [bg, ink] = {pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
+    const [bg, ink] = {hang: [], pink: ['#ffe3ec', '#7a1038'], book: ['#f7f1e1', '#2b2a4c'], dark: ['#17151c', '#f4f1ea']}[theme.value];
     out.replaceChildren(...(ok.length < items.length ? [`${items.length - ok.length} foto gagal dimuat. `] : []));
     for (let pg = 0; pg < pages; pg++) {
-      const list = ok.slice(pg * n, (pg + 1) * n), W = 1080, H = +size.value;
+      const list = ok.slice(pg * n, (pg + 1) * n), land = size.value === 'land', W = land ? 1920 : 1080, H = land ? 1080 : +size.value;
       const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d');
+      if (theme.value === 'hang') hang(c, W, H, list, n, !pg);
+      else {
       c.fillStyle = bg; c.fillRect(0, 0, W, H);
       c.fillStyle = ink; c.textAlign = 'center';
-      fitTxt(c, heading(), 960, 96, 700, 'Caveat'); c.fillText(heading(), W / 2, 120);
+      fitTxt(c, heading(), W - 120, 96, 700, 'Caveat'); c.fillText(heading(), W / 2, 120);
       // jumlah kolom dipilih supaya foto (rasio 3:4) tampil sebesar mungkin
       const aw = W - 80, ah = H - 240;
       let cols = 1, best = 0;
@@ -115,7 +159,7 @@
         const s = Math.min(aw / k, ah / Math.ceil(list.length / k) * .75);
         if (s > best) { best = s; cols = k; }
       }
-      const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = ah / rows, cap = caps.checked ? 44 : 0;
+      const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = ah / rows, cap = 44;
       list.forEach((p, i) => {
         const r = Math.floor(i / cols), inRow = Math.min(cols, list.length - r * cols);
         const cx = W / 2 + (i % cols - (inRow - 1) / 2) * cw, cy = 170 + (r + .5) * ch;
@@ -126,7 +170,7 @@
         c.shadowColor = 'transparent';
         c.drawImage(p.img, -w / 2, -(h + cap) / 2, w, h); // pas di bingkai, tidak dipotong lagi
         if (cap) {
-          const t = `${p.member.split(' ')[0]}, ${fmtDate(p.date)}`;
+          const t = (caps.checked ? p.member.split(' ')[0] + ', ' : '') + fmtDate(p.date);
           c.fillStyle = '#2b2a4c'; fitTxt(c, t, w, 34, 700, 'Caveat', 14); c.fillText(t, 0, (h + cap) / 2 - 6, w);
         }
         c.restore();
@@ -134,7 +178,8 @@
       const count = k => ok.filter(p => p.kind === k).length;
       c.fillStyle = ink; c.font = '700 40px Caveat';
       c.fillText([count('ts') && `${count('ts')}x 2-shot`, count('ck') && `${count('ck')}x cheki`].filter(Boolean).join(', ') + (pages > 1 ? `   ${pg + 1}/${pages}` : ''), W / 2, H - 28);
-      cv.style.cssText = 'width:100%;max-width:300px;height:auto;display:block;border-radius:10px';
+      }
+      cv.style.cssText = `width:100%;max-width:${land ? 520 : 300}px;height:auto;display:block;border-radius:10px`;
       const file = `rekap-${heading().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${pg + 1}.png`;
       out.append(cv, btn(`Bagikan halaman ${pg + 1}`, () => openShare({title: 'Bagikan rekap', formats: false, file, text: heading(), render: async () => cv}), 'btn main'));
     }
