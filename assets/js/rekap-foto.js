@@ -721,13 +721,26 @@
     const pages = slides.length;
     out.replaceChildren(...(ok.length < items.length ? [`${items.length - ok.length} foto gagal dimuat. `] : []));
     const land = size.value === 'land', W = land ? 1920 : 1080, H = land ? 1080 : +size.value, cards = [];
+    // karousel: geser ke samping, atau pakai tombol panah (mouse)
+    const track = el('div', {}), count = el('b', {textContent: `1/${pages}`});
+    track.style.cssText = 'display:flex;overflow-x:auto;scroll-snap-type:x mandatory';
+    const go = d => track.scrollBy({left: d * track.clientWidth, behavior: 'smooth'});
+    track.onscroll = () => { count.textContent = `${Math.round(track.scrollLeft / track.clientWidth) + 1}/${pages}`; };
+    out.append(track);
+    if (pages > 1) {
+      const nav = el('div', {}, btn('‹', () => go(-1)), count, btn('›', () => go(1)));
+      nav.style.cssText = 'display:flex;justify-content:center;align-items:center;gap:14px;margin:8px 0';
+      out.append(nav);
+    }
     for (let pg = 0; pg < pages; pg++) {
       const cv = draw(slides[pg], pg, pages, n, W, H);
       group = slides[pg].name; const text = heading(); group = '';
       const file = `rekap-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${pg + 1}.png`;
       cv.style.cssText = `width:100%;max-width:${land ? 520 : 300}px;height:auto;display:block;border-radius:10px`;
       cards.push({cv, file});
-      out.append(cv, btn(`Bagikan halaman ${pg + 1}`, () => openShare({title: 'Bagikan rekap', formats: false, file, text, render: async () => cv}), 'btn main'));
+      const slide = el('div', {}, cv, btn(`Bagikan halaman ${pg + 1}`, () => openShare({title: 'Bagikan rekap', formats: false, file, text, render: async () => cv}), 'btn main'));
+      slide.style.cssText = 'flex:0 0 100%;min-width:0;scroll-snap-align:center;scroll-snap-stop:always;display:flex;flex-direction:column;align-items:center;gap:8px';
+      track.append(slide);
     }
     if (pages > 1) {
       // berkas disiapkan sekarang: menu bagikan HP harus dibuka langsung dari ketukan
