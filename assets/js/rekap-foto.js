@@ -20,7 +20,7 @@
   const groupOf = p => ({cat: p.cat, setlist: p.setlist || p.event || 'Lainnya', event: p.event || 'Di luar event', month: `${MON_ID[+p.date.slice(5, 7) - 1]} ${p.date.slice(0, 4)}`})[split.value] || '';
   const title = el('input', {type: 'text', maxLength: 40, placeholder: 'teks bebas (kosong = otomatis)'});
   const caps = el('input', {type: 'checkbox', checked: true});
-  const crop = el('input', {type: 'checkbox', checked: true}), light = el('input', {type: 'checkbox', checked: true});
+  const crop = el('input', {type: 'checkbox', checked: true}), light = el('input', {type: 'checkbox', checked: true}), words = el('input', {type: 'checkbox', checked: true});
   const grid = el('div', {}), note = el('small', {}), out = el('div', {});
   grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;max-height:320px;overflow:auto';
   const NKEY = 'rekap_foto_tulisan', notes = el('details', {}), ticket = el('input', {type: 'checkbox', checked: true});
@@ -43,7 +43,7 @@
     step('2. Susun', el('label', {}, 'Pisah slide per ', split), orderBox, editor, notes),
     step('3. Gaya', gallery, el('label', {}, 'Tema ', theme), el('label', {}, 'Judul ', title), el('label', {}, 'Ukuran ', size), el('label', {}, 'Foto per halaman ', per),
       el('label', {}, ticket, ' Selipkan sobekan tiket (tema Meja)'), el('label', {}, every, ' Kolase: tanggal di semua foto'), el('label', {}, caps, ' Tulis nama member'),
-      el('label', {}, crop, ' Cheki: foto member saja'), el('label', {}, light, ' Perbaiki cahaya otomatis'), btn('Buat kartu', build, 'btn main'), out)));
+      el('label', {}, crop, ' Cheki: foto member saja'), el('label', {}, words, ' Tempel tulisan cheki'), el('label', {}, light, ' Perbaiki cahaya otomatis'), btn('Buat kartu', build, 'btn main'), out)));
   document.querySelector('#view-crud .tools').append(box);
 
   function fill(sel, first, values, text = v => v) {
@@ -164,6 +164,67 @@
     out.getContext('2d').drawImage(im, mid + 2, top + 2, out.width, out.height, 0, 0, out.width, out.height);
     return out;
   }
+  // tulisan di bingkai cheki dijadikan stiker, termasuk coretan yang naik ke dalam foto
+  function sticker(im) {
+    const W = im.width, H = im.height, cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d', {willReadFrequently: true});
+    c.drawImage(im, 0, 0);
+    const px = c.getImageData(0, 0, W, H).data, at = i => [px[i * 4], px[i * 4 + 1], px[i * 4 + 2]];
+    let foot = 0; // tepi bawah foto: baris terakhir yang hampir penuh terisi
+    for (let y = 0; y < H * .85; y++) {
+      let n = 0;
+      for (let x = Math.round(W * .15); x < W * .85; x++) n += Math.min(...at(y * W + x)) < 245 ? 1 : 0;
+      if (n > W * .65) foot = y + 1;
+    }
+    const vivid = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) > 60 && !(r > 120 && g < 60 && b < 90); // merah = logo JKT48
+    // kotak logo JKT48 (merah pekat); di dalamnya hanya warna spidol yang boleh diambil, supaya logo tidak ikut
+    let lx0 = W, ly0 = H, lx1 = -1, ly1 = -1;
+    for (let i = (foot + 5) * W; i < W * H; i++) {
+      const [r, g, b] = at(i);
+      if (r > 150 && g < 50 && b < 70) { const x = i % W, y = i / W | 0; lx0 = Math.min(lx0, x - 5); lx1 = Math.max(lx1, x + 5); ly0 = Math.min(ly0, y - 5); ly1 = Math.max(ly1, y + 5); }
+    }
+    const logo = i => { const x = i % W, y = i / W | 0; return x >= lx0 && x <= lx1 && y >= ly0 && y <= ly1; };
+    const on = new Uint8Array(W * H), queue = [], sum = [0, 0, 0];
+    for (let i = (foot + 5) * W; i < W * H; i++) if (!logo(i) && vivid(at(i))) { on[i] = 1; queue.push(i); at(i).forEach((v, k) => sum[k] += v); }
+    if (queue.length < W * H * .002) return null; // tidak ada tulisan
+    const pen = sum.map(v => v / queue.length), far = i => Math.hypot(...at(i).map((v, k) => v - pen[k]));
+    queue.splice(0).forEach(i => far(i) < 60 ? queue.push(i) : on[i] = 0); // buang sisa tepi foto yang bukan warna spidol
+    for (let q = 0; q < queue.length; q++) { // telusuri goresan yang menyambung ke atas dan yang melewati logo
+      const i = queue[q];
+      for (const j of [i - 1, i + 1, i - W, i + W, i - 2 * W, i + 2 * W]) if (j >= 0 && j < W * H && !on[j] && far(j) < (logo(j) ? 45 : 60)) { on[j] = 1; queue.push(j); }
+    }
+    const seen = new Uint8Array(W * H), keep = []; // buang bintik kecil yang bukan goresan
+    for (const start of queue) {
+      if (seen[start]) continue;
+      const part = [start]; seen[start] = 1;
+      for (let q = 0; q < part.length; q++) for (const d of [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1, -2 * W, 2 * W]) { const j = part[q] + d; if (on[j] && !seen[j]) { seen[j] = 1; part.push(j); } }
+      if (part.length > W * H * .00012) for (const i of part) keep.push(i);
+    }
+    queue.length = 0; for (const i of keep) queue.push(i);
+    if (!queue.length) return null;
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    queue.forEach(i => { const x = i % W, y = i / W | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+    const pad = Math.ceil(W * .03), w = x1 - x0 + 1 + 2 * pad, h = y1 - y0 + 1 + 2 * pad;
+    const ink = el('canvas', {width: w, height: h}), ic = ink.getContext('2d'), data = ic.createImageData(w, h);
+    queue.forEach(i => data.data.set([...at(i), 255], ((i / W | 0) - y0 + pad) * w * 4 + (i % W - x0 + pad) * 4));
+    ic.putImageData(data, 0, 0);
+    const white = el('canvas', {width: w, height: h}), wc = white.getContext('2d'), r = W * .012;
+    for (let a = 0; a < 16; a++) wc.drawImage(ink, Math.cos(a * Math.PI / 8) * r, Math.sin(a * Math.PI / 8) * r);
+    wc.globalCompositeOperation = 'source-in'; wc.fillStyle = '#fff'; wc.fillRect(0, 0, w, h);
+    wc.globalCompositeOperation = 'source-over'; wc.drawImage(ink, 0, 0);
+    return white;
+  }
+  // stiker digambar paling akhir supaya tidak tertimpa foto atau selotip lain
+  const later = [];
+  function stick(c, m, x, y, w, h, lift = 0) {
+    const s = m.sticker;
+    if (!s) return;
+    const k = Math.min(w * .84 / s.width, h * .28 / s.height), sw = s.width * k, sh = s.height * k, at = c.getTransform();
+    later.push(() => {
+      c.save(); c.setTransform(at); c.translate(x + w / 2, y + h - lift - sh / 2 - h * .05); c.rotate(-.05);
+      c.shadowColor = 'rgba(15,8,20,.6)'; c.shadowBlur = 8; c.shadowOffsetY = 4;
+      c.drawImage(s, -sw / 2, -sh / 2, sw, sh); c.restore();
+    });
+  }
   // cahaya otomatis, lembut: rentang gelap-terang direntangkan, foto gelap diangkat. Hanya terang/kontras, isi foto tidak diubah.
   function fixLight(im) {
     const cv = el('canvas', {width: im.width, height: im.height}), c = cv.getContext('2d', {willReadFrequently: true});
@@ -230,6 +291,7 @@
       c.fillStyle = '#fffdf8'; c.fillRect(-fw / 2, 18 - b, fw, h + foot + b);
       c.shadowColor = 'transparent';
       c.drawImage(p.img, -w / 2, 18, w, h);
+      stick(c, p.img, -w / 2, 18, w, h);
       c.fillStyle = '#2b2a4c'; c.textAlign = 'center';
       const lines = [fmtDate(p.date), ...(caps.checked ? [p.member.split(' ')[0]] : [])];
       lines.forEach((t, j) => { fitTxt(c, t, fw - 12, 32, 700, 'Caveat', 14); c.fillText(t, 0, h + 48 + j * 30, fw - 12); });
@@ -267,7 +329,7 @@
     }
     const shadow = () => { c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 20; c.shadowOffsetX = 6; c.shadowOffsetY = 11; };
     const stub = ticket.checked && cover ? 130 : 0; // ruang bawah untuk sobekan tiket
-    const top = H * .15, fav = first && list.length > 2 ? list[0] : null, rest = fav ? list.slice(1) : list;
+    const top = H * .15, rapi = list.some(p => p.img.sticker), fav = !rapi && first && list.length > 2 ? list[0] : null, rest = fav ? list.slice(1) : list;
     // cari grid yang cukup; sel di tengah dikosongkan untuk foto favorit supaya tidak ada foto yang hilang
     const fw = Math.min(W * .4, (H - top) * .42), mx = W / 2, my = top + (H - top - stub) * .48;
     let cells = [], cw, ch;
@@ -291,7 +353,12 @@
       c.fillStyle = '#29253d'; c.textAlign = 'center'; fitTxt(c, t, w, Math.round(w * .11), 700, 'Caveat', 12);
       c.fillText(t, 0, (h + foot) / 2 - foot * .25, w); c.restore();
     };
-    const pw = Math.min(cw * 1.02, ch * .8);
+    if (rapi) { // kisi pas, baris terakhir di tengah
+      const cols = Math.ceil(Math.sqrt(rest.length * W / (H - top) * 1.25) - .1), rows = Math.ceil(rest.length / cols);
+      cw = (W - 60) / cols; ch = (H - top - 40 - stub) / rows;
+      cells = rest.map((p, i) => { const r = Math.floor(i / cols), n = Math.min(cols, rest.length - r * cols); return [W / 2 + (i % cols - (n - 1) / 2) * cw, top + (r + .5) * ch]; });
+    }
+    const pw = rapi ? Math.min(cw * .9, ch * .72) : Math.min(cw * 1.02, ch * .8); // ada stiker: jangan bertumpuk
     rest.forEach((p, i) => {
       const [x, y] = cells[Math.floor(i * cells.length / rest.length)];
       polaroid(p, x + (R() - .5) * cw * .14, y + (R() - .5) * ch * .08, pw * (.94 + R() * .08), (R() - .5) * .28);
@@ -382,7 +449,7 @@
       if (p) {
         const m = p.img, fw = w - 20, fh = h - 24, k = Math.max(fw / m.width, fh / m.height), sw = fw / k, sh = fh / k;
         c.save(); c.translate(x + w / 2 + R() * 6 - 3, y + h / 2 + 2); c.rotate((R() - .5) * .025);
-        putPhoto(c, m, -fw / 2, -fh / 2, fw, fh); c.restore();
+        putPhoto(c, m, -fw / 2, -fh / 2, fw, fh, .25, 56); c.restore();
       }
       // kilau plastik + jahitan kantong
       c.fillStyle = 'rgba(255,255,255,.1)'; c.beginPath(); c.moveTo(x + w * .55, y); c.lineTo(x + w * .78, y); c.lineTo(x + w * .3, y + h); c.lineTo(x + w * .07, y + h); c.fill();
@@ -472,7 +539,7 @@
           c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 16; c.fillStyle = '#fff'; c.fill(); c.shadowColor = 'transparent';
           c.save(); c.clip();
           const m = p.img, q = Math.max((w + 20) / m.width, (ch + 20) / m.height), sw = (w + 20) / q, sh = (ch + 20) / q;
-          putPhoto(c, m, -w / 2 - 10, -ch / 2 - 10, w + 20, ch + 20, .2); c.restore();
+          putPhoto(c, m, -w / 2 - 10, -ch / 2 - 10, w + 20, ch + 20, .2, 62); c.restore();
           c.lineWidth = 11; c.strokeStyle = '#fdfbf6'; c.stroke();
           const t = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] : fmtDate(p.date));
           if (t) {
@@ -506,18 +573,25 @@
   // potongan per foto (x, y: 0 sampai 1; z: perbesar), disimpan bersama susunan
   const focus = {}, ready = new Map(), ratios = {};
   const hash = t => { let h = 5381; for (let i = 0; i < t.length; i += 1 + (t.length >> 12)) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return `${h.toString(36)}-${t.length}`; };
-  function putPhoto(c, m, x, y, w, h, vy = .25) {
+  function putPhoto(c, m, x, y, w, h, vy = .25, lift = 0) {
     ratios[m.fid] = w / h;
     const f = focus[m.fid] || {x: .5, y: vy, z: 1}, k = Math.max(w / m.width, h / m.height) * f.z, sw = w / k, sh = h / k;
     c.drawImage(m, (m.width - sw) * f.x, (m.height - sh) * f.y, sw, sh, x, y, w, h);
+    stick(c, m, x, y, w, h, lift);
   }
   async function prepare(p) { // muat + potong cheki + cahaya, sekali saja per kombinasi opsi
-    const key = [hash(p.photo), crop.checked, light.checked].join();
+    const key = [hash(p.photo), crop.checked, light.checked, words.checked].join();
     if (!ready.has(key)) ready.set(key, loadImg(p.photo).then(im => {
       if (!im) return null;
-      if (crop.checked && p.kind === 'ck') im = memberOnly(im);
+      let tulisan = null;
+      if (crop.checked && p.kind === 'ck') {
+        const full = im;
+        im = memberOnly(im);
+        if (words.checked && im !== full) tulisan = sticker(full);
+      }
       if (light.checked) im = fixLight(im);
       im.fid = hash(p.photo);
+      im.sticker = tulisan;
       return im;
     }));
     return {...p, img: await ready.get(key)};
@@ -528,7 +602,7 @@
     const f = focus[img.fid] ||= {x: .5, y: .25, z: 1};
     const cv = el('canvas', {width: 480, height: Math.round(480 / (ratios[img.fid] || .75))}), c = cv.getContext('2d'), zoom = el('input', {type: 'range', min: 1, max: 2.5, step: .05, value: f.z});
     cv.style.cssText = 'width:240px;height:auto;touch-action:none;cursor:move;display:block;border-radius:8px';
-    const show = () => putPhoto(c, img, 0, 0, cv.width, cv.height);
+    const show = () => { putPhoto(c, img, 0, 0, cv.width, cv.height); later.splice(0).forEach(f => f()); };
     cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); cv.last = [e.clientX, e.clientY]; };
     cv.onpointermove = e => {
       if (!cv.last || !e.buttons) return;
@@ -544,7 +618,7 @@
   }
   // 2. susunan tersimpan di browser (foto dicatat lewat sidik pendek, bukan isi fotonya)
   const SKEY = 'rekap_foto_susunan';
-  const fields = () => ({year, month, setlist, member, kind, from, size, split, per, theme, title, ticket, every, caps, crop, light});
+  const fields = () => ({year, month, setlist, member, kind, from, size, split, per, theme, title, ticket, every, caps, crop, light, words});
   let restored = false;
   function save() {
     if (!restored) return;
@@ -599,6 +673,7 @@
     else if (t === 'table') table(c, W, H, list, first, !pg);
     else if (t === 'hang' || t === 'night') hang(c, W, H, list, n, first);
     else binder(c, W, H, list, n, pg, pages);
+    later.splice(0).forEach(f => f());
     group = '';
     return cv;
   }
@@ -638,7 +713,7 @@
     }
   }
   box.addEventListener('toggle', () => { if (box.open) { restore(); refresh(); } });
-  box.addEventListener('change', e => { save(); if ([caps, crop, light, per, ticket, every, title].includes(e.target)) thumbs(); });
+  box.addEventListener('change', e => { save(); if ([caps, crop, light, words, per, ticket, every, title].includes(e.target)) thumbs(); });
   split.addEventListener('change', () => { groupOrder = []; paint(); });
   [year, month, setlist, member, kind, from].forEach(s => s.addEventListener('change', refresh));
 })();
