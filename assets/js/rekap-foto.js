@@ -306,8 +306,7 @@
       c.shadowColor = 'rgba(30,15,5,.45)'; c.shadowBlur = 16; c.shadowOffsetY = 8;
       c.fillStyle = '#fffdf8'; c.fillRect(-fw / 2, 18 - b, fw, h + foot + b);
       c.shadowColor = 'transparent';
-      c.drawImage(p.img, -w / 2, 18, w, h);
-      stick(c, p.img, -w / 2, 18, w, h);
+      putPhoto(c, p.img, -w / 2, 18, w, h);
       c.fillStyle = '#2b2a4c'; c.textAlign = 'center';
       const lines = [fmtDate(p.date), ...(caps.checked ? [p.member.split(' ')[0]] : [])];
       lines.forEach((t, j) => { fitTxt(c, t, fw - 12, 32, 700, 'Caveat', 14); c.fillText(t, 0, h + 48 + j * 30, fw - 12); });
@@ -609,7 +608,11 @@
   function putPhoto(c, m, x, y, w, h, vy = .25, lift = 0) {
     ratios[m.fid] = w / h;
     const f = focus[m.fid] || {x: .5, y: vy, z: 1}, k = Math.max(w / m.width, h / m.height) * f.z, sw = w / k, sh = h / k;
-    c.drawImage(m, (m.width - sw) * f.x, (m.height - sh) * f.y, sw, sh, x, y, w, h);
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+    const a = (f.r || 0) * Math.PI / 180, grow = Math.cos(a) + Math.abs(Math.sin(a)) * Math.max(w / h, h / w); // diperbesar secukupnya supaya sudut tidak bolong
+    c.translate(x + w / 2, y + h / 2); c.rotate(a); c.scale(grow, grow);
+    c.drawImage(m, (m.width - sw) * f.x, (m.height - sh) * f.y, sw, sh, -w / 2, -h / 2, w, h);
+    c.restore();
     stick(c, m, x, y, w, h, lift);
   }
   async function prepare(p) { // muat + potong cheki + cahaya, sekali saja per kombinasi opsi
@@ -655,11 +658,13 @@
     };
     cv.onpointerup = () => { cv.last = null; save(); };
     zoom.oninput = () => { f.z = +zoom.value; show(); save(); };
+    const turn = el('input', {type: 'range', min: -20, max: 20, step: .5, value: f.r || 0}), degree = el('b', {textContent: `${f.r || 0}°`});
+    turn.oninput = () => { f.r = +turn.value; degree.textContent = `${f.r}°`; show(); save(); };
     const size = el('input', {type: 'range', min: .5, max: 1.8, step: .05, value: stiker[img.fid]?.k || 1}), hide = el('input', {type: 'checkbox', checked: !!stiker[img.fid]?.off});
     size.oninput = () => { (stiker[img.fid] ||= {}).k = +size.value; show(); save(); };
     hide.onchange = () => { (stiker[img.fid] ||= {}).off = hide.checked; show(); save(); };
     const extra = img.sticker ? [el('label', {}, 'Ukuran tulisan ', size), el('label', {}, hide, ' Sembunyikan tulisan')] : [];
-    editor.replaceChildren(el('small', {textContent: `${p.member}: ${img.sticker ? 'seret tulisannya untuk memindahkan, seret di luar tulisan untuk menggeser foto.' : 'geser gambar, atau perbesar.'}`}), cv, ...extra, el('label', {}, 'Perbesar ', zoom),
+    editor.replaceChildren(el('small', {textContent: `${p.member}: ${img.sticker ? 'seret tulisannya untuk memindahkan, seret di luar tulisan untuk menggeser foto.' : 'geser gambar, atau perbesar.'}`}), cv, ...extra, el('label', {}, 'Perbesar ', zoom), el('label', {}, 'Putar ', turn, ' ', degree),
       btn('Kembalikan', () => { delete focus[img.fid]; delete stiker[img.fid]; save(); editor.replaceChildren(); }), btn('Selesai', () => { editor.replaceChildren(); thumbs(); }));
     show();
   }
