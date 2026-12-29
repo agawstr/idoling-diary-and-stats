@@ -138,7 +138,7 @@
     }));
     paint();
   }
-  const heading = () => group || title.value.trim() || [setlist.value || member.value || 'rekap ngidol',
+  const heading = () => (split.value === 'cat' && CATS.find(x => x[0] === group)?.[1]) || group || title.value.trim() || [setlist.value || member.value || 'rekap ngidol',
     month.value && MON_ID[+month.value - 1], year.value].filter(Boolean).join(' ');
 
   // cheki berbingkai (kamu kiri, member kanan): ambil panel kanan saja. Foto tanpa bingkai dikembalikan utuh.
@@ -428,6 +428,10 @@
       c.restore();
     });
   }
+  // tulisan bawah per kategori; angkanya total dari semua halaman, bukan isi satu halaman
+  const CATS = [['2-Shot Rulet', '2-Shot Roulette'], ['Birthday 2-Shot', 'Birthday 2-Shot'], ['Event', '2-Shot Event'], ['Cheki', 'Chekicha']];
+  let totals = null;
+  const tally = list => CATS.map(([cat, name]) => list.some(p => p.cat === cat) && `${(totals || list).filter(p => p.cat === cat).length} ${name}`).filter(Boolean).join(' · ');
   // binder: halaman kantong cheki, nama ditulis spidol di selotip; pilihan pertama dilingkari hati
   function binder(c, W, H, list, per, pg, pages) {
     const [bg, page, ink] = {pink: ['#c4526f', '#f3b8c6', '#4a0d22'], book: ['#8a6a48', '#e9ddc3', '#2b2a4c'], dark: ['#08070a', '#24212a', '#f4f1ea']}[theme.value];
@@ -482,13 +486,12 @@
       }
     }
     tape(heading(), x0 + aw / 2, 108, Math.min(aw, 720), 108, 66, -.022);
-    const count = k => list.filter(p => p.kind === k).length;
     c.fillStyle = ink; c.textAlign = 'right'; c.textBaseline = 'alphabetic'; c.font = "34px 'Permanent Marker'";
-    c.fillText([count('ts') && `${count('ts')} two-shot`, count('ck') && `${count('ck')} cheki`].filter(Boolean).join(' + ') + (pages > 1 ? `   hal. ${pg + 1}/${pages}` : ''), W - 56, H - 56);
+    c.fillText(tally(list) + (pages > 1 ? `   hal. ${pg + 1}/${pages}` : ''), W - 56, H - 56, W - 180);
   }
   // scrapbook bersih: kain denim pudar (atau baby blue), jahitan, bingkai putih
   function scrap(c, W, H, list, pg, pages) {
-    let s = 23 + pg;
+    let s = 23; // latar sama di semua halaman supaya menyambung
     const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const baby = theme.value === 'baby', INK = '#1f3352';
     const [base, thread, foot] = baby ? ['#b9d2e8', '#ffffff', INK] : ['#587a9e', '#d9a66a', '#f4f1ea'];
@@ -496,13 +499,20 @@
     for (let i = 0; i < 26; i++) { // bagian yang pudar
       const x = R() * W, y = R() * H, r = 120 + R() * 320, g = c.createRadialGradient(x, y, 0, x, y, r), light = i % 3;
       g.addColorStop(0, light ? 'rgba(235,243,250,.2)' : 'rgba(15,35,65,.14)'); g.addColorStop(1, light ? 'rgba(235,243,250,0)' : 'rgba(15,35,65,0)');
-      c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      c.fillStyle = g; // diulang di kiri dan kanan supaya tidak terpotong di sambungan
+      [-W, 0, W].forEach(d => { c.save(); c.translate(d, 0); c.fillRect(x - r, y - r, 2 * r, 2 * r); c.restore(); });
     }
     c.lineWidth = 2; // serat miring kain jeans
     for (let x = -H; x < W; x += 6) { c.strokeStyle = `rgba(255,255,255,${.04 + R() * .09})`; c.beginPath(); c.moveTo(x, H); c.lineTo(x + H, 0); c.stroke(); }
     for (let i = 0; i < W * H / 40; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(10,30,60,.13)'; c.fillRect(R() * W, R() * H, 2, 2 + R() * 5); }
-    const stitch = (x, y, w, h, color) => { c.setLineDash([14, 9]); c.lineWidth = 3; c.strokeStyle = color; c.beginPath(); c.roundRect(x, y, w, h, 14); c.stroke(); c.setLineDash([]); };
-    stitch(24, 24, W - 48, H - 48, thread); stitch(36, 36, W - 72, H - 72, thread);
+    const stitch = (x, y, w, h, color) => { c.setLineDash([14, 9]); c.lineDashOffset = (pg * W) % 23; c.lineWidth = 3; c.strokeStyle = color; c.beginPath(); c.roundRect(x, y, w, h, 14); c.stroke(); c.setLineDash([]); };
+    const prev = pg > 0, next = pg < pages - 1; // jahitan terus ke halaman sebelah
+    [24, 36].forEach(m => { const left = prev ? -60 : m, right = next ? W + 60 : W - m; stitch(left, m, right - left, H - 2 * m, thread); });
+    [prev && 0, next && W].forEach(x => { // selotip yang menyeberang: separuh di tiap slide
+      if (x === false) return;
+      c.save(); c.translate(x, H * .93); c.fillStyle = 'rgba(233,219,188,.9)'; c.fillRect(-52, -17, 104, 34); c.restore();
+    });
+    s = 97 + pg;
     const shadow = on => { c.shadowColor = on ? 'rgba(10,25,50,.32)' : 'transparent'; c.shadowBlur = 18; c.shadowOffsetY = 8; };
     // judul di label kain
     fitTxt(c, heading(), W - 260, 82, 700, 'Caveat');
@@ -532,9 +542,8 @@
       c.fillStyle = INK; fitTxt(c, t, fw, 36, 700, 'Caveat', 14); c.fillText(t, 0, h / 2 - 28, fw);
       c.restore();
     });
-    const count = k => list.filter(p => p.kind === k).length;
     c.fillStyle = foot; c.font = '700 36px Caveat';
-    c.fillText([count('ts') && `${count('ts')} two-shot`, count('ck') && `${count('ck')} cheki`].filter(Boolean).join(' + ') + (pages > 1 ? `   ${pg + 1}/${pages}` : ''), W / 2, H - 72);
+    c.fillText(tally(list) + (pages > 1 ? `   ${pg + 1}/${pages}` : ''), W / 2, H - 72, W - 130);
   }
   // photo dump: foto bertepi sobek memenuhi kartu, judul dapat kotak sendiri supaya tidak menutupi muka
   function dump(c, W, H, list) {
@@ -700,8 +709,8 @@
       b.firstChild.getContext('2d').drawImage(big, 0, 0, 120, 150);
     }
   }
-  function draw({name, first, list}, pg, pages, n, W, H) {
-    group = name;
+  function draw({name, first, list}, pg, pages, n, W, H, all = null) {
+    group = name; totals = all;
     const cv = el('canvas', {width: W, height: H}), c = cv.getContext('2d'), t = theme.value;
     list = list.slice(0, n);
     if (t === 'dump') dump(c, W, H, list);
@@ -740,7 +749,7 @@
       out.append(nav);
     }
     for (let pg = 0; pg < pages; pg++) {
-      const cv = draw(slides[pg], pg, pages, n, W, H);
+      const cv = draw(slides[pg], pg, pages, n, W, H, ok);
       group = slides[pg].name; const text = heading(); group = '';
       const file = `rekap-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${pg + 1}.png`;
       cv.style.cssText = `width:100%;max-width:${land ? 520 : 300}px;height:auto;display:block;border-radius:10px`;
