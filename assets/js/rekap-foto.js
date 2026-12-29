@@ -516,11 +516,18 @@
     const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = Math.min(ah / rows, best / .75 + 98), up = (ah - rows * ch) / 2;
     list.forEach((p, i) => {
       const r = Math.floor(i / cols), n = Math.min(cols, list.length - r * cols);
-      const w = best + 24, h = best / .75 + 68;
-      c.save(); c.translate(W / 2 + (i % cols - (n - 1) / 2) * cw, y0 + up + (r + .5) * ch); c.rotate((R() - .5) * .035);
-      shadow(1); c.fillStyle = '#fdfcf9'; c.fillRect(-w / 2, -h / 2, w, h); shadow(0);
-      const m = p.img, fw = w - 24, fh = h - 68, k = Math.max(fw / m.width, fh / m.height), sw = fw / k, sh = fh / k;
-      putPhoto(c, m, -fw / 2, -h / 2 + 12, fw, fh);
+      // bingkai polaroid: samping dan atas tipis, bawah tebal
+      const bd = Math.max(5, Math.round(best * .03)), w = best + 2 * bd + 8, fw = w - 2 * bd, fh = (w - 24) / .75, h = fh + bd + 60;
+      c.save(); c.translate(W / 2 + (i % cols - (n - 1) / 2) * cw, y0 + up + (r + .5) * ch); c.rotate((R() - .5) * .06);
+      c.fillStyle = '#fdfcf9'; // dua lapis bayangan: lembut jatuh ke bawah, lalu rapat di tepi
+      c.shadowColor = 'rgba(8,20,45,.42)'; c.shadowBlur = 26; c.shadowOffsetY = 14; c.fillRect(-w / 2, -h / 2, w, h);
+      c.shadowColor = 'rgba(8,20,45,.5)'; c.shadowBlur = 5; c.shadowOffsetY = 3; c.fillRect(-w / 2, -h / 2, w, h); shadow(0);
+      putPhoto(c, p.img, -fw / 2, -h / 2 + bd, fw, fh);
+      if (i % 4 === 1) { // selotip kertas di sebagian foto saja
+        c.save(); c.translate(0, -h / 2 + 1); c.rotate((R() - .5) * .22);
+        c.shadowColor = 'rgba(8,20,45,.2)'; c.shadowBlur = 4; c.shadowOffsetY = 2;
+        c.fillStyle = 'rgba(233,219,188,.86)'; c.fillRect(-w * .2, -13, w * .4, 26); c.restore();
+      }
       const t = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] : fmtDate(p.date));
       c.fillStyle = INK; fitTxt(c, t, fw, 36, 700, 'Caveat', 14); c.fillText(t, 0, h / 2 - 28, fw);
       c.restore();
