@@ -521,13 +521,18 @@
     stitch((W - lw) / 2 + 10, 78, lw - 20, 96, '#8fa9c4');
     c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(heading(), W / 2, 128);
     const x0 = 62, y0 = 214, aw = W - 124, ah = H - y0 - 104;
+    const footOf = v => Math.min(80, Math.max(42, v * .23));
     let cols = 1, best = 0;
-    for (let k = 1; k <= list.length; k++) { const v = Math.min(aw / k - 48, (ah / Math.ceil(list.length / k) - 92) * .75); if (v > best) { best = v; cols = k; } }
-    const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = Math.min(ah / rows, best / .75 + 98), up = (ah - rows * ch) / 2;
+    for (let k = 1; k <= list.length; k++) { // ukuran foto terbesar yang muat, sudah termasuk bingkai bawahnya
+      let v = aw / k - 48;
+      for (let n = 0; n < 4; n++) v = Math.min(v, (ah / Math.ceil(list.length / k) - footOf(v) - 32) * .75);
+      if (v > best) { best = v; cols = k; }
+    }
+    const rows = Math.ceil(list.length / cols), cw = aw / cols, ch = Math.min(ah / rows, best / .75 + footOf(best) + 56), up = (ah - rows * ch) / 2;
     list.forEach((p, i) => {
       const r = Math.floor(i / cols), n = Math.min(cols, list.length - r * cols);
       // bingkai polaroid: samping dan atas tipis, bawah tebal
-      const bd = Math.max(5, Math.round(best * .03)), w = best + 2 * bd + 8, fw = w - 2 * bd, fh = (w - 24) / .75, h = fh + bd + 60;
+      const bd = Math.max(5, Math.round(best * .03)), w = best + 2 * bd + 8, fw = w - 2 * bd, fh = (w - 24) / .75, foot2 = Math.round(Math.min(80, Math.max(42, w * .23))), h = fh + bd + foot2; // bingkai bawah ikut ukuran foto
       c.save(); c.translate(W / 2 + (i % cols - (n - 1) / 2) * cw, y0 + up + (r + .5) * ch); c.rotate((R() - .5) * .06);
       c.fillStyle = '#fdfcf9'; // dua lapis bayangan: lembut jatuh ke bawah, lalu rapat di tepi
       c.shadowColor = 'rgba(8,20,45,.42)'; c.shadowBlur = 26; c.shadowOffsetY = 14; c.fillRect(-w / 2, -h / 2, w, h);
@@ -539,7 +544,7 @@
         c.fillStyle = 'rgba(233,219,188,.86)'; c.fillRect(-w * .2, -13, w * .4, 26); c.restore();
       }
       const t = (memo[p.photo] || '').trim() || (caps.checked ? p.member.split(' ')[0] : fmtDate(p.date));
-      c.fillStyle = INK; fitTxt(c, t, fw, 36, 700, 'Caveat', 14); c.fillText(t, 0, h / 2 - 28, fw);
+      c.fillStyle = INK; fitTxt(c, t, fw, Math.round(foot2 * .64), 700, 'Caveat', 12); c.fillText(t, 0, h / 2 - foot2 / 2, fw);
       c.restore();
     });
     c.fillStyle = foot; c.font = '700 36px Caveat';
