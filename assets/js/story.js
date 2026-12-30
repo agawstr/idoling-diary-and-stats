@@ -48,7 +48,7 @@
       const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
       const c = cv.getContext('2d');
       const box = (x, yy, w, h, color, r = 6) => { c.fillStyle = color; c.beginPath(); c.roundRect(x, yy, w, h, r); c.fill(); };
-      const text = (v, x, yy, size, color = DARK, w = 700, align = 'left', max = 880) => { c.textAlign = align; c.fillStyle = color; c.font = `${w} ${Math.round(size * 1.25)}px Caveat, cursive`; c.fillText(String(v), x, yy, max); };
+      const text = (v, x, yy, size, color = DARK, w = 700, align = 'left', max = 880) => { c.textAlign = align; c.fillStyle = color; fitFont(c, String(v), max, size, w); c.fillText(String(v), x, yy, max); };
       const tape = (x, yy, a) => { c.save(); c.translate(x, yy); c.rotate(a); box(-100, -26, 200, 52, '#e8d28ab0', 0); c.restore(); };
       const bars = (rows, yy) => { const top = Math.max(1, ...rows.map(r => r[1])); rows.forEach(([k, n], i) => { const t = yy + i * 120; text(k, 80, t, 38, DARK, 700, 'left', 740); text(n + '×', 1000, t, 42, DARK, 900, 'right'); box(80, t + 24, 920, 22, '#3a2c2822', 2); box(80, t + 24, 920 * n / top, 22, '#c4124acc', 2); }); };
       const chart = (vals, yy) => { const top = Math.max(1, ...vals); vals.forEach((n, i) => { const h = Math.max(8, n / top * 360); box(80 + i * 78, yy + 360 - h, 62, h, n === top ? '#c4124a' : '#3a2c2855', 10); text(MON_ID[i], 111 + i * 78, yy + 410, 24, DARK, 700, 'center', 70); }); };
@@ -59,7 +59,7 @@
       jahit(24, 24, 1032, 1872, '#d9a066'); jahit(36, 36, 1008, 1848, '#d9a06688');
       c.shadowColor = '#0007'; c.shadowBlur = 24; box(110, 80, 860, 170, CREAM); box(60, 340, 960, 1430, CREAM); c.shadowBlur = 0;
       jahit(126, 96, 828, 138, '#35507a88');
-      text(badge, 540, 190, 70, '#1f3052', 700, 'center', 780);
+      c.textAlign = 'center'; c.fillStyle = '#1f3052'; c.font = '700 88px Caveat, cursive'; c.fillText(badge, 540, 192, 780);
       text(`${nama}  ·  ${y}`, 540, 310, 36, CREAM, 700, 'center');
       draw({ c, box, text, bars, chart, tape });
       text('agaxx’s Idoling Diary', 80, 1835, 30, CREAM, 700);
@@ -155,19 +155,35 @@
         });
       });
     }
-    slide(BLUE, CREAM, 'Tahunmu bareng JKT48', ({ box, text }) => {
-      const top = rank(rs.flatMap(r => r.lineup || []))[0];
-      [['Oshi', oshi || '-'], ['Show ditonton', rs.length], ['Winrate', sh.length ? Math.round(win / sh.length * 100) + '%' : '-'], ['Sering ditonton', top ? top[0] : '-'], ['Momen foto', meet.length], ['Tiket exclusive', cats.reduce((a, x) => a + x[1], 0)], ['Event', events.length], ['Setlist favorit', (rank(rs.map(r => r.setlist))[0] || ['-'])[0]]]
-        .forEach(([k, v], i) => { const x = 80 + (i % 2) * 470, q = 480 + Math.floor(i / 2) * 270; box(x, q, 450, 240, '#c9a57b44'); text(k, x + 36, q + 75, 32, DARK, 700, 'left', 380); text(v, x + 36, q + 175, 68, DARK, 900, 'left', 380); });
+    slide(BLUE, CREAM, 'Tahunmu bareng JKT48', ({ c, box, text }) => {
+      const per = j => rank(qty(excl.filter(t => jenis(t) === j)).map(t => t.member));
+      const jumlah = j => (cats.find(x => x[0] === j) || ['', 0])[1];
+      const milik = ['Meet and Greet', 'Two Shot', 'Video Call'].map(j => [(per(j).find(m => m[0] === oshi) || ['', 0])[1], j === 'Meet and Greet' ? 'MnG' : j]).filter(x => x[0]);
+      const bulan = Array(12).fill(0); Object.entries(hari).forEach(([d, n]) => bulan[+d.slice(5, 7) - 1] += n);
+      const sibuk = bulan.indexOf(Math.max(...bulan)), tgl = Object.keys(hari).sort(), seen = rank(rs.flatMap(r => r.lineup || []))[0];
+      const kotak = (x, q, w, t, k, v, tengah) => { box(x, q, w, t, '#c9a57b3d', 14); const tx = tengah ? x + w / 2 : x + 24, al = tengah ? 'center' : 'left'; text(k, tx, q + 40, 24, '#8a6f62', 700, al, w - 30); text(v, tx, q + t - 24, tengah ? 52 : 38, '#1f3052', 900, al, w - 40); };
+      if (img) { const d = Math.min(img.width, img.height); c.save(); c.beginPath(); c.arc(230, 515, 135, 0, 7); c.clip(); c.drawImage(img, (img.width - d) / 2, (img.height - d) / 2, d, d, 95, 380, 270, 270); c.restore(); }
+      const x = img ? 400 : 100;
+      text('Oshi tahun ini', x, 430, 28, '#c4124a'); text(oshi || '-', x, 497, 58, '#1f3052', 900, 'left', 980 - x);
+      text(`${milik.reduce((a, m) => a + m[0], 0)}×`, x, 590, 82, '#1f3052', 900); text('tiket exclusive', x + 190, 588, 30);
+      text(milik.map(m => `${m[0]} ${m[1]}`).join('  ·  '), x, 642, 30, DARK, 700, 'left', 980 - x);
+      if (tgl.length) text(`${fmtDate(tgl[0])} sampai ${fmtDate(tgl[tgl.length - 1])}`, 95, 710, 28, '#8a6f62');
+      kotak(90, 735, 442, 125, 'Hari di theater', `${new Set(rs.map(r => r.date)).size} hari`); kotak(548, 735, 442, 125, 'Winrate undian', sh.length ? Math.round(win / sh.length * 10000) / 100 + '%' : '-');
+      kotak(90, 875, 442, 125, 'Bulan tersibuk', sibuk < 0 ? '-' : `${MON_ID[sibuk]} · ${bulan[sibuk]} kali`); kotak(548, 875, 442, 125, 'Member sering ditonton', seen ? `${seen[0]} ${seen[1]}×` : '-');
+      [['Show', rs.length], ['Event', events.length], ['Video Call', jumlah('Video Call')], ['Two Shot', jumlah('Two Shot')], ['MnG', jumlah('Meet and Greet')]].forEach(([k, v], n) => kotak(90 + n * 182, 1020, 170, 140, k, v, true));
+      [['MnG', 'Meet and Greet'], ['Video Call', 'Video Call'], ['Two Shot', 'Two Shot']].forEach(([k, j], n) => { const q = 1180 + n * 92, top = per(j)[0]; box(90, q, 900, 80, '#c9a57b3d', 14); text(`Top member ${k}`, 114, q + 50, 26, '#8a6f62'); text(top ? `${top[0]}  ${top[1]}×` : '-', 966, q + 51, 34, '#1f3052', 900, 'right', 540); });
+      if (uang) { const sum = a => a.reduce((p, n) => p + n, 0); kotak(90, 1470, 442, 125, 'Total top up', num(sum(uang.top)) + ' P'); kotak(548, 1470, 442, 125, 'Pengeluaran', num(sum(uang.pakai)) + ' P'); }
+      else { kotak(90, 1470, 442, 125, 'Setlist favorit', (rank(rs.map(r => r.setlist))[0] || ['-'])[0]); kotak(548, 1470, 442, 125, 'Momen foto', meet.length + acara.filter(t => t.photo).length); }
     });
+    slides.oshi = oshi; slides.members = [...new Set([oshi, ...meet.map(m => m.member), ...exMem.map(m => m[0])].filter(Boolean))].sort();
     return slides;
   }
 
   document.head.insertAdjacentHTML('beforeend', `<style>#st{border:0;padding:0;background:transparent;max-width:100vw;max-height:100dvh;overflow:hidden}#st::backdrop{background:#000e}
   #st-w{position:relative;width:min(94vw,calc(88dvh * .5625))}#st canvas{display:block;width:100%;border-radius:20px;cursor:pointer;touch-action:manipulation}
   #st-p{position:absolute;top:10px;left:14px;right:14px;display:flex;gap:4px}#st-p i{flex:1;height:3px;border-radius:3px;background:#8886}#st-p i.on{background:#fff;box-shadow:0 0 2px #000}
-  #st-a{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}#st-a button{border:0;border-radius:99px;padding:10px 14px;background:#000a;color:#fff;font:700 13px Inter,sans-serif;cursor:pointer}</style>`);
-  document.body.insertAdjacentHTML('beforeend', '<dialog id="st" aria-label="Wrapped story"><div id="st-w"><div id="st-c"></div><div id="st-p"></div><div id="st-a"><button type="button" id="st-s">Simpan</button><button type="button" id="st-x">Tutup</button></div></div></dialog>');
+  #st-a{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}#st-a select{max-width:130px;border:0;border-radius:99px;padding:10px;background:#000a;color:#fff;font:700 13px Inter,sans-serif}#st-a button{border:0;border-radius:99px;padding:10px 14px;background:#000a;color:#fff;font:700 13px Inter,sans-serif;cursor:pointer}</style>`);
+  document.body.insertAdjacentHTML('beforeend', '<dialog id="st" aria-label="Wrapped story"><div id="st-w"><div id="st-c"></div><div id="st-p"></div><div id="st-a"><select id="st-o" aria-label="Pilih oshi"></select><button type="button" id="st-s">Simpan</button><button type="button" id="st-x">Tutup</button></div></div></dialog>');
   const dlg = $('st');
   let slides = [], at = 0, cv = null;
   const show = i => {
@@ -177,8 +193,15 @@
     $('st-p').innerHTML = slides.map((_, n) => `<i class="${n <= at ? 'on' : ''}"></i>`).join('');
   };
   $('wrap-btn').insertAdjacentHTML('afterend', '<button type="button" class="btn-s" id="st-open">Wrapped story</button>');
-  $('st-open').onclick = async () => { slides = await build(String(calYear || new Date().getFullYear())); if (!slides.length) return alert('Belum ada data untuk dirangkum.'); show(0); dlg.showModal(); };
+  const muat = async i => {
+    slides = await build(String(calYear || new Date().getFullYear()));
+    if (!slides.length) return alert('Belum ada data untuk dirangkum.');
+    $('st-o').replaceChildren(...slides.members.map(m => new Option(m, m, false, m === slides.oshi)));
+    show(i); if (!dlg.open) { dlg.showModal(); $('st-s').focus(); }
+  };
+  $('st-open').onclick = () => muat(0);
+  $('st-o').onchange = e => { try { localStorage.setItem('kp_oshi', e.target.value); } catch (err) {} muat(at); };
   $('st-x').onclick = () => dlg.close();
   $('st-s').onclick = () => { const k = cv, f = `wrapped-${calYear || new Date().getFullYear()}-${at + 1}.png`; dlg.close(); openShare({ title: 'Bagikan Wrapped', formats: false, file: f, text: `JKT48 Wrapped ${calYear || new Date().getFullYear()}`, render: async () => k }); };
-  dlg.onkeydown = e => { if (e.key === 'ArrowRight') show(at + 1); if (e.key === 'ArrowLeft') show(at - 1); };
+  dlg.onkeydown = e => { if (e.target.id === 'st-o') return; if (e.key === 'ArrowRight') show(at + 1); if (e.key === 'ArrowLeft') show(at - 1); };
 })();
