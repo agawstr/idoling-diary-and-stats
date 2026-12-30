@@ -4,7 +4,24 @@
   const get = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const rank = a => Object.entries(a.reduce((o, k) => (k && (o[k] = (o[k] || 0) + 1), o), {})).sort((x, y) => y[1] - x[1]);
   const num = n => n.toLocaleString('id-ID');
-  const load = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  const load = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(fokus(i)); i.onerror = () => res(null); i.src = src; });
+
+  function fokus(img) {
+    const W = 200, H = Math.round(200 * img.height / img.width), k = document.createElement('canvas'); k.width = W; k.height = H;
+    const g = k.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data, px = (x, yy) => (yy * W + x) * 4, putih = (x, yy) => Math.min(d[px(x, yy)], d[px(x, yy) + 1], d[px(x, yy) + 2]) > 238;
+    if (!putih(2, 2) || !putih(W - 3, 2)) return img;
+    // bidang foto = baris/kolom yang sebagian besar bukan putih, ambil rentang terpanjang
+    const rentang = (n, m, isi) => { let best = [0, n], len = 0, mulai = -1; for (let i = 0; i <= n; i++) { let c = 0; if (i < n) for (let j = 0; j < m; j++) c += isi(i, j) ? 0 : 1; if (c > m * .55) { if (mulai < 0) mulai = i; } else if (mulai >= 0) { if (i - mulai > len) { len = i - mulai; best = [mulai, i]; } mulai = -1; } } return best; };
+    const [t, b] = rentang(H, W, (yy, x) => putih(x, yy)), [l, r] = rentang(W, b - t, (x, j) => putih(x, t + j));
+    // sambungan dua foto: lompatan warna yang tajam di dekat tengah
+    let jahit = 0, at = 0;
+    for (let x = Math.round(l + (r - l) * .42); x < l + (r - l) * .58; x++) { let n = 0; for (let yy = t; yy < b; yy++) for (let c = 0; c < 3; c++) n += Math.abs(d[px(x, yy) + c] - d[px(x + 1, yy) + c]); n /= (b - t) * 3; if (n > jahit) { jahit = n; at = x + 1; } }
+    const x0 = jahit > 22 ? at + 1 : l + 1, f = img.width / W, out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round((r - 1 - x0) * f)); out.height = Math.max(1, Math.round((b - t - 2) * f));
+    out.getContext('2d').drawImage(img, x0 * f, (t + 1) * f, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
 
   async function build(y) {
     const today = new Date().toLocaleDateString('en-CA'), inY = d => d && d.startsWith(y) && d <= today;
@@ -162,7 +179,8 @@
       const bulan = Array(12).fill(0); Object.entries(hari).forEach(([d, n]) => bulan[+d.slice(5, 7) - 1] += n);
       const sibuk = bulan.indexOf(Math.max(...bulan)), tgl = Object.keys(hari).sort(), seen = rank(rs.flatMap(r => r.lineup || []))[0];
       const kotak = (x, q, w, t, k, v, tengah) => { box(x, q, w, t, '#c9a57b3d', 14); const tx = tengah ? x + w / 2 : x + 24, al = tengah ? 'center' : 'left'; text(k, tx, q + 40, 24, '#8a6f62', 700, al, w - 30); text(v, tx, q + t - 24, tengah ? 52 : 38, '#1f3052', 900, al, w - 40); };
-      if (img) { const d = Math.min(img.width, img.height); c.save(); c.beginPath(); c.arc(230, 515, 135, 0, 7); c.clip(); c.drawImage(img, (img.width - d) / 2, (img.height - d) / 2, d, d, 95, 380, 270, 270); c.restore(); }
+      c.translate(0, 70);
+      if (img) { c.shadowColor = '#0005'; c.shadowBlur = 14; box(90, 318, 280, 330, '#fff', 4); c.shadowBlur = 0; const k = Math.max(256 / img.width, 306 / img.height); c.drawImage(img, (img.width - 256 / k) / 2, (img.height - 306 / k) / 4, 256 / k, 306 / k, 102, 330, 256, 306); }
       const x = img ? 400 : 100;
       text('Oshi tahun ini', x, 430, 28, '#c4124a'); text(oshi || '-', x, 497, 58, '#1f3052', 900, 'left', 980 - x);
       text(`${milik.reduce((a, m) => a + m[0], 0)}×`, x, 590, 82, '#1f3052', 900); text('tiket exclusive', x + 190, 588, 30);
@@ -174,15 +192,16 @@
       [['MnG', 'Meet and Greet'], ['Video Call', 'Video Call'], ['Two Shot', 'Two Shot']].forEach(([k, j], n) => { const q = 1180 + n * 92, top = per(j)[0]; box(90, q, 900, 80, '#c9a57b3d', 14); text(`Top member ${k}`, 114, q + 50, 26, '#8a6f62'); text(top ? `${top[0]}  ${top[1]}×` : '-', 966, q + 51, 34, '#1f3052', 900, 'right', 540); });
       if (uang) { const sum = a => a.reduce((p, n) => p + n, 0); kotak(90, 1470, 442, 125, 'Total top up', num(sum(uang.top)) + ' P'); kotak(548, 1470, 442, 125, 'Pengeluaran', num(sum(uang.pakai)) + ' P'); }
       else { kotak(90, 1470, 442, 125, 'Setlist favorit', (rank(rs.map(r => r.setlist))[0] || ['-'])[0]); kotak(548, 1470, 442, 125, 'Momen foto', meet.length + acara.filter(t => t.photo).length); }
+      c.translate(0, -70);
     });
     slides.oshi = oshi; slides.members = [...new Set([oshi, ...meet.map(m => m.member), ...exMem.map(m => m[0])].filter(Boolean))].sort();
     return slides;
   }
 
   document.head.insertAdjacentHTML('beforeend', `<style>#st{border:0;padding:0;background:transparent;max-width:100vw;max-height:100dvh;overflow:hidden}#st::backdrop{background:#000e}
-  #st-w{position:relative;width:min(94vw,calc(88dvh * .5625))}#st canvas{display:block;width:100%;border-radius:20px;cursor:pointer;touch-action:manipulation}
+  #st-w{position:relative;width:min(94vw,calc((100dvh - 70px) * .5625))}#st canvas{display:block;width:100%;border-radius:20px;cursor:pointer;touch-action:manipulation}
   #st-p{position:absolute;top:10px;left:14px;right:14px;display:flex;gap:4px}#st-p i{flex:1;height:3px;border-radius:3px;background:#8886}#st-p i.on{background:#fff;box-shadow:0 0 2px #000}
-  #st-a{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}#st-a select{max-width:130px;border:0;border-radius:99px;padding:10px;background:#000a;color:#fff;font:700 13px Inter,sans-serif}#st-a button{border:0;border-radius:99px;padding:10px 14px;background:#000a;color:#fff;font:700 13px Inter,sans-serif;cursor:pointer}</style>`);
+  #st-a{display:flex;justify-content:center;gap:8px;margin-top:8px}#st-a select{max-width:130px;border:0;border-radius:99px;padding:10px;background:#333;color:#fff;font:700 13px Inter,sans-serif}#st-a button{border:0;border-radius:99px;padding:10px 14px;background:#333;color:#fff;font:700 13px Inter,sans-serif;cursor:pointer}</style>`);
   document.body.insertAdjacentHTML('beforeend', '<dialog id="st" aria-label="Wrapped story"><div id="st-w"><div id="st-c"></div><div id="st-p"></div><div id="st-a"><select id="st-o" aria-label="Pilih oshi"></select><button type="button" id="st-s">Simpan</button><button type="button" id="st-x">Tutup</button></div></div></dialog>');
   const dlg = $('st');
   let slides = [], at = 0, cv = null;
