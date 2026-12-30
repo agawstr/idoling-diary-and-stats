@@ -10,7 +10,7 @@
     const today = new Date().toLocaleDateString('en-CA'), inY = d => d && d.startsWith(y) && d <= today;
     const rs = records.filter(r => inY(r.date)), tk = tickets.filter(t => inY(t.date) && t.status !== 'refund');
     const sh = tk.filter(t => t.type === 'SHOW'), lost = sh.filter(t => raffleOf(t.raffle) === 'lose'), win = sh.length - lost.length;
-    const meet = [...rs.flatMap(r => extras(r).map(x => ({ member: x.member, photo: x.photo, date: r.date }))), ...solo.filter(s => inY(s.date))];
+    const meet = [...rs.flatMap(r => extras(r).map(x => ({ kind: x.k, member: x.member, photo: x.photo, date: r.date }))), ...solo.filter(s => inY(s.date))];
     const excl = tk.filter(t => t.type !== 'SHOW' && raffleOf(t.raffle) !== 'lose' && (t.type === 'EXCLUSIVE' || tcat(t) === 'Video Call'));
     const jenis = t => /2[- ]?shot|two ?shot/i.test(t.name) ? 'Two Shot' : /^lane/i.test(t.lane || '') ? 'Video Call' : 'Meet and Greet';
     const qty = a => a.flatMap(t => Array(+t.bought || 1).fill(t));
@@ -52,27 +52,27 @@
       const tape = (x, yy, a) => { c.save(); c.translate(x, yy); c.rotate(a); box(-100, -26, 200, 52, '#e8d28ab0', 0); c.restore(); };
       const bars = (rows, yy) => { const top = Math.max(1, ...rows.map(r => r[1])); rows.forEach(([k, n], i) => { const t = yy + i * 120; text(k, 80, t, 38, DARK, 700, 'left', 740); text(n + '×', 1000, t, 42, DARK, 900, 'right'); box(80, t + 24, 920, 22, '#3a2c2822', 2); box(80, t + 24, 920 * n / top, 22, '#c4124acc', 2); }); };
       const chart = (vals, yy) => { const top = Math.max(1, ...vals); vals.forEach((n, i) => { const h = Math.max(8, n / top * 360); box(80 + i * 78, yy + 360 - h, 62, h, n === top ? '#c4124a' : '#3a2c2855', 10); text(MON_ID[i], 111 + i * 78, yy + 410, 24, DARK, 700, 'center', 70); }); };
-      c.fillStyle = bg; c.fillRect(0, 0, 1080, 1920);
-      c.shadowColor = '#0005'; c.shadowBlur = 30; box(40, 90, 1000, 1710, CREAM); c.shadowBlur = 0;
-      for (let q = 330; q < 1780; q += 62) box(40, q, 1000, 2, '#35507a22', 0);
-      tape(150, 100, -.35); tape(930, 100, .35);
-      text(`JKT48 diary ${y}`, 80, 190, 40, BLUE); text(nama, 1000, 190, 34, DARK, 700, 'right', 300);
-      text(badge, 80, 310, 68, '#c4124a', 700);
+      // denim gelap: warna dasar, serat diagonal, jahitan
+      c.fillStyle = '#22344f'; c.fillRect(0, 0, 1080, 1920);
+      for (let i = 0; i < 9000; i++) { c.fillStyle = i % 2 ? '#ffffff0d' : '#00000018'; c.save(); c.translate((i * 613) % 1080, (i * 1031) % 1920); c.rotate(-.8); c.fillRect(0, 0, 14 + i % 17, 2); c.restore(); }
+      const jahit = (x, yy, w, h, color) => { c.setLineDash([18, 12]); c.strokeStyle = color; c.lineWidth = 4; c.strokeRect(x, yy, w, h); c.setLineDash([]); };
+      jahit(24, 24, 1032, 1872, '#d9a066'); jahit(36, 36, 1008, 1848, '#d9a06688');
+      c.shadowColor = '#0007'; c.shadowBlur = 24; box(110, 80, 860, 170, CREAM); box(60, 340, 960, 1430, CREAM); c.shadowBlur = 0;
+      jahit(126, 96, 828, 138, '#35507a88');
+      text(badge, 540, 190, 70, '#1f3052', 700, 'center', 780);
+      text(`${nama}  ·  ${y}`, 540, 310, 36, CREAM, 700, 'center');
       draw({ c, box, text, bars, chart, tape });
-      text('agaxx’s Idoling Diary', 80, 1840, 30, bg === BLUE || bg === DARK ? CREAM : DARK, 700);
+      text('agaxx’s Idoling Diary', 80, 1835, 30, CREAM, 700);
       return cv;
     });
     const big = (text, n, sub, ink) => { text(n, 72, 690, 240, ink, 900); text(sub, 80, 790, 44); };
 
     if (oshi) slide(PINK, DARK, 'Oshi tahun ini', ({ c, box, text, tape }) => {
       if (img) { const s = Math.min(img.width, img.height); c.save(); c.translate(540, 720); c.rotate(-.04); c.shadowColor = '#0005'; c.shadowBlur = 20; box(-290, -320, 580, 680, '#fff'); c.shadowBlur = 0; c.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, -260, -290, 520, 520); text(shot.date ? fmtDate(shot.date) : '', 0, 310, 40, DARK, 700, 'center'); c.restore(); tape(540, 405, .06); }
-      const yy = img ? 1150 : 800;
+      const yy = img ? 1270 : 800;
       text(oshi, 80, yy, 130, DARK, 900);
       const n = meet.filter(m => m.member === oshi).length, e = exMem.find(m => m[0] === oshi);
       box(80, yy + 70, 920, 190, '#ffffff66'); text(`${n} momen 2-Shot dan Chekicha`, 120, yy + 145, 42); text(`${e ? e[1] : 0} tiket exclusive`, 120, yy + 215, 42);
-    });
-    if (rs.length) slide(LIME, DARK, 'Setlist paling sering ditonton', ({ box, text }) => {
-      rank(rs.map(r => r.setlist)).slice(0, 3).forEach(([k, n], i) => { const t = 620 + i * 230; box(80, t, 920, 180, CREAM, 90); text(k, 140, t + 108, 50, DARK, 900, 'left', 690); text(n + '×', 940, t + 108, 46, DARK, 700, 'right'); });
     });
     if (sh.length) {
       slide(DARK, CREAM, 'Winrate theater', ({ box, text }) => {
@@ -81,7 +81,7 @@
         sh.forEach((_, i) => box(80 + (i % cols) * 117, 880 + Math.floor(i / cols) * (h + 14), 101, h, i < win ? BLUE : PINK, 12));
         text(`${win} menang, ${lost.length} kalah (perkiraan)`, 80, 1700, 36);
       });
-      if (lost.length) slide(BLUE, CREAM, 'Undian yang kalah', ({ text, bars }) => { big(text, lost.length + '×', 'tiket show belum tembus', BLUE); bars(rank(lost.map(tname)).slice(0, 4), 920); });
+
     }
     const seen = rank(rs.flatMap(r => r.lineup || [])).slice(0, 10);
     if (seen.length) slide(YEL, DARK, 'Member sering ditonton', ({ box, text }) => {
@@ -105,13 +105,13 @@
       text('apply', 780, 420, 34, BLUE, 700, 'right'); text('menang', 990, 420, 34, BLUE, 700, 'right');
       rank(sh.map(tname)).slice(0, 12).forEach(([k, n], i) => { const q = 510 + i * 100; text(k, 80, q, 38, DARK, 700, 'left', 580); text(n, 780, q, 44, DARK, 700, 'right'); text(n - lost.filter(t => tname(t) === k).length, 990, q, 44, '#c4124a', 700, 'right'); });
     });
-    rank(qty(excl).map(jenis)).forEach(([j, total]) => slide(BLUE, DARK, j, ({ text, bars }) => {
-      text(`${total} tiket di ${y}`, 80, 440, 60); bars(rank(qty(excl.filter(t => jenis(t) === j)).map(t => t.member)).slice(0, 8), 560);
-    }));
-    if (cats.length) slide(LIME, DARK, 'Exclusive', ({ text, bars }) => {
-      big(text, cats.reduce((a, x) => a + x[1], 0) + '×', `tiket exclusive di ${y}`, BLUE);
-      bars(cats.slice(0, 4), 920);
-      text('Paling sering', 80, 1470, 36); exMem.slice(0, 3).forEach(([k, n], i) => text(`${k} ${n}×`, 80, 1540 + i * 62, 42, DARK, 900));
+    if (cats.length) slide(LIME, DARK, 'Exclusive', ({ box, text }) => {
+      text(`${qty(excl).length} tiket di ${y}`, 540, 450, 60, '#1f3052', 900, 'center');
+      cats.slice(0, 3).forEach(([j, total], i) => {
+        const q = 560 + i * 390;
+        text(j, 100, q, 52, '#c4124a'); text(total + '×', 980, q, 52, '#c4124a', 900, 'right'); box(100, q + 25, 880, 4, '#35507a55', 0);
+        rank(qty(excl.filter(t => jenis(t) === j)).map(t => t.member)).slice(0, 4).forEach(([k, n], m) => { text(k, 100, q + 100 + m * 66, 40); text(n + '×', 980, q + 100 + m * 66, 40, DARK, 700, 'right'); });
+      });
     });
     if (uang) {
       const sum = a => a.reduce((x, n) => x + n, 0), total = sum(uang.pakai);
@@ -123,7 +123,38 @@
         text(num(total), 80, 600, 130, '#c4124a', 900); text(`poin kepakai di ${y}`, 80, 680, 44); chart(uang.pakai, 760);
         Object.entries(uang.kat).sort((a, b) => b[1] - a[1]).forEach(([k, n], i) => { text(k, 80, 1310 + i * 75, 38); text(`${num(n)} (${Math.round(n / total * 100)}%)`, 1000, 1310 + i * 75, 38, DARK, 900, 'right', 600); });
       });
-    } else slide(BLUE, CREAM, 'Bulan tersibuk', ({ text, chart }) => { const m = months.indexOf(Math.max(...months)); big(text, MON_ID[m], `${months[m]} aktivitas`, BLUE); chart(months, 960); });
+    } else slide(BLUE, CREAM, 'Bulan tersibuk', ({ text, chart }) => { const months = Array(12).fill(0); Object.entries(hari).forEach(([d, n]) => months[+d.slice(5, 7) - 1] += n); const m = months.indexOf(Math.max(...months)); big(text, MON_ID[m], `${months[m]} aktivitas`, BLUE); chart(months, 960); });
+    // slide tiket: satu sobekan per show
+    const warna = ['#f3b6c4', '#f2d675', '#a9d18e', '#b9a7e0', '#8cc4e8', '#f0b08a', '#e6e2d8'];
+    const sets = rank(rs.map(r => r.setlist)).map(x => x[0]), urut = [...rs].sort((a, b) => b.date.localeCompare(a.date));
+    for (let h = 0; h < urut.length; h += 26) slide(DARK, CREAM, `${y} Recap`, ({ c, box, text }) => {
+      const bagian = urut.slice(h, h + 26), separuh = Math.ceil(bagian.length / 2);
+      [bagian.slice(0, separuh), bagian.slice(separuh)].forEach((kol, k) => {
+        const x = 85 + k * 465;
+        // digambar dari bawah supaya sobekan di atasnya menimpa
+        for (let i = kol.length - 1; i >= 0; i--) {
+          const r = kol[i], q = i ? 370 + 250 + (i - 1) * 88 : 370, t = i ? 104 : 266;
+          c.shadowColor = '#0006'; c.shadowBlur = 10; box(x, q, 445, t, warna[sets.indexOf(r.setlist) % 7], 4); c.shadowBlur = 0;
+          if (i) { text(r.setlist, x + 18, q + 48, 28, DARK, 700, 'left', 270); text(fmtDate(r.date), x + 18, q + 82, 24); text(r.seat, x + 425, q + 70, 48, DARK, 900, 'right', 130); }
+          else { text(r.setlist, x + 18, q + 60, 44, DARK, 900, 'left', 410); text(fmtDate(r.date), x + 18, q + 120, 32); text(r.sesi || '', x + 425, q + 120, 32, DARK, 700, 'right'); text('SEAT NUMBER', x + 425, q + 170, 26, DARK, 700, 'right'); text(r.seat, x + 425, q + 232, 60, DARK, 900, 'right'); }
+        }
+      });
+    });
+    // slide foto: polaroid, 12 per halaman
+    const acara = eventShots().filter(t => inY(t.date));
+    for (const [judul, list] of [['2-Shot Roulette', meet.filter(m => m.kind !== 'ck')], ['2-Shot Event', acara], ['Chekicha', meet.filter(m => m.kind === 'ck')]]) {
+      const ada = list.filter(m => m.photo).sort((a, b) => a.date.localeCompare(b.date));
+      const foto = await Promise.all(ada.map(m => load(m.photo)));
+      const rapat = judul === '2-Shot Event', kol = rapat ? 5 : 3, n = kol * 3, w = rapat ? 176 : 292, t = rapat ? 330 : 440;
+      for (let h = 0; h < ada.length; h += n) slide(DARK, CREAM, judul, ({ c, box, text }) => {
+        ada.slice(h, h + n).forEach((m, i) => {
+          const x = 78 + (i % kol) * (w + (rapat ? 11 : 16)), q = (rapat ? 480 : 370) + Math.floor(i / kol) * (t + 22), f = foto[h + i], fw = w - 20, fh = t - 80;
+          c.shadowColor = '#0004'; c.shadowBlur = 12; box(x, q, w, t, '#fff', 3); c.shadowBlur = 0;
+          if (f) { const k = Math.max(fw / f.width, fh / f.height), sw = fw / k, sh2 = fh / k; c.drawImage(f, (f.width - sw) / 2, (f.height - sh2) / 4, sw, sh2, x + 10, q + 10, fw, fh); }
+          text(fmtDate(m.date), x + w / 2, q + t - 24, rapat ? 24 : 34, '#1f3052', 700, 'center', fw);
+        });
+      });
+    }
     slide(BLUE, CREAM, 'Tahunmu bareng JKT48', ({ box, text }) => {
       const top = rank(rs.flatMap(r => r.lineup || []))[0];
       [['Oshi', oshi || '-'], ['Show ditonton', rs.length], ['Winrate', sh.length ? Math.round(win / sh.length * 100) + '%' : '-'], ['Sering ditonton', top ? top[0] : '-'], ['Momen foto', meet.length], ['Tiket exclusive', cats.reduce((a, x) => a + x[1], 0)], ['Event', events.length], ['Setlist favorit', (rank(rs.map(r => r.setlist))[0] || ['-'])[0]]]
