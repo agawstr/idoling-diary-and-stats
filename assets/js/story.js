@@ -12,7 +12,9 @@
     const sh = tk.filter(t => t.type === 'SHOW'), lost = sh.filter(t => raffleOf(t.raffle) === 'lose'), win = sh.length - lost.length;
     const meet = [...rs.flatMap(r => extras(r).map(x => ({ member: x.member, photo: x.photo, date: r.date }))), ...solo.filter(s => inY(s.date))];
     const excl = tk.filter(t => t.type !== 'SHOW' && raffleOf(t.raffle) !== 'lose' && (t.type === 'EXCLUSIVE' || tcat(t) === 'Video Call'));
-    const cats = rank(excl.flatMap(t => Array(+t.bought || 1).fill(tcat(t))));
+    const jenis = t => /2[- ]?shot|two ?shot/i.test(t.name) ? 'Two Shot' : /^lane/i.test(t.lane || '') ? 'Video Call' : 'Meet and Greet';
+    const qty = a => a.flatMap(t => Array(+t.bought || 1).fill(t));
+    const cats = rank(excl.flatMap(t => Array(+t.bought || 1).fill(jenis(t))));
     const exMem = rank(excl.flatMap(t => Array(+t.bought || 1).fill(t.member)));
     const events = tk.filter(t => ['OFC Event', 'Theater Event'].includes(tcat(t)) && raffleOf(t.raffle) !== 'lose' && +t.used > 0);
     if (!rs.length && !sh.length && !meet.length) return [];
@@ -96,15 +98,15 @@
         text(MON_ID[m], 80, 425 + m * 92, 32);
         for (let d = 1; d <= new Date(+y, m + 1, 0).getDate(); d++) { const n = hari[`${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`] || 0; box(170 + (d - 1) % 16 * 52, 385 + m * 92 + Math.floor((d - 1) / 16) * 40, 40, 32, ['#3a2c2818', '#f3b6c4', '#e0668a', '#9d1040'][Math.min(3, n)]); }
       }
-      text(`${Object.keys(hari).length} tanggal, ${rs.length} show, ${excl.length} exclusive, ${events.length} event`, 80, 1600, 40);
+      text(`${rs.length + excl.length + events.length} aktivitas, ${new Set(rs.map(r => r.date)).size} hari di theater`, 80, 1680, 40);
+      text(`${Object.keys(hari).length} tanggal, ${rs.length} show, ${qty(excl).length} tiket exclusive, ${events.length} event`, 80, 1600, 40);
     });
     if (sh.length) slide(PINK, DARK, 'Setlist: apply vs menang', ({ text }) => {
       text('apply', 780, 420, 34, BLUE, 700, 'right'); text('menang', 990, 420, 34, BLUE, 700, 'right');
       rank(sh.map(tname)).slice(0, 12).forEach(([k, n], i) => { const q = 510 + i * 100; text(k, 80, q, 38, DARK, 700, 'left', 580); text(n, 780, q, 44, DARK, 700, 'right'); text(n - lost.filter(t => tname(t) === k).length, 990, q, 44, '#c4124a', 700, 'right'); });
     });
-    const jenis = t => tcat(t) === 'Video Call' ? 'Video Call' : /2[- ]?shot|two ?shot/i.test(t.name) ? 'Two Shot' : /meet|m ?n ?g/i.test(t.name) ? 'Meet and Greet' : 'Exclusive lain';
-    rank(excl.map(jenis)).forEach(([j, total]) => slide(BLUE, DARK, j, ({ text, bars }) => {
-      text(`${total} tiket di ${y}`, 80, 440, 60); bars(rank(excl.filter(t => jenis(t) === j).map(t => t.member)).slice(0, 8), 560);
+    rank(qty(excl).map(jenis)).forEach(([j, total]) => slide(BLUE, DARK, j, ({ text, bars }) => {
+      text(`${total} tiket di ${y}`, 80, 440, 60); bars(rank(qty(excl.filter(t => jenis(t) === j)).map(t => t.member)).slice(0, 8), 560);
     }));
     if (cats.length) slide(LIME, DARK, 'Exclusive', ({ text, bars }) => {
       big(text, cats.reduce((a, x) => a + x[1], 0) + '×', `tiket exclusive di ${y}`, BLUE);
