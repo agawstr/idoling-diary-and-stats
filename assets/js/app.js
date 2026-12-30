@@ -50,7 +50,7 @@
 
   /* ---------- menu "Aksi" (Simpan PNG, Putar ulang, Wrapped) ---------- */
   (() => {
-    const lg = $('legend'), items = ['png-btn', 'rp-btn', 'wrap-btn'].map($);
+    const lg = $('legend'), items = ['png-btn', 'rp-btn', 'wrap-btn', 'st-open'].map($);
     if (!lg || items.some(x => !x)) return;
     const box = document.createElement('div');
     box.className = 'actions';
