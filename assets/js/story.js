@@ -177,8 +177,8 @@
     $('st-p').innerHTML = slides.map((_, n) => `<i class="${n <= at ? 'on' : ''}"></i>`).join('');
   };
   $('wrap-btn').insertAdjacentHTML('afterend', '<button type="button" class="btn-s" id="st-open">Wrapped story</button>');
-  $('st-open').onclick = async () => { slides = await build(String(calYear)); if (!slides.length) return alert('Belum ada data untuk dirangkum.'); show(0); dlg.showModal(); };
+  $('st-open').onclick = async () => { slides = await build(String(calYear || new Date().getFullYear())); if (!slides.length) return alert('Belum ada data untuk dirangkum.'); show(0); dlg.showModal(); };
   $('st-x').onclick = () => dlg.close();
-  $('st-s').onclick = () => { const k = cv, f = `wrapped-${calYear}-${at + 1}.png`; dlg.close(); openShare({ title: 'Bagikan Wrapped', formats: false, file: f, text: `JKT48 Wrapped ${calYear}`, render: async () => k }); };
+  $('st-s').onclick = () => { const k = cv, f = `wrapped-${calYear || new Date().getFullYear()}-${at + 1}.png`; dlg.close(); openShare({ title: 'Bagikan Wrapped', formats: false, file: f, text: `JKT48 Wrapped ${calYear || new Date().getFullYear()}`, render: async () => k }); };
   dlg.onkeydown = e => { if (e.key === 'ArrowRight') show(at + 1); if (e.key === 'ArrowLeft') show(at - 1); };
 })();
