@@ -200,11 +200,14 @@
       const x = img ? 385 : 130;
       text('OSHI', x, 440, 30, '#8a2a4b'); text(oshi || '-', x, 515, 60, INK, 900, 'left', 950 - x);
       text(`${(exMem.find(m => m[0] === oshi) || ['', 0])[1]} tiket eksklusif`, x, 578, 36, INK);
-      let q = 690;
+      const milik = [['Meet and Greet', 'MnG'], ['Video Call', 'VC'], ['Two Shot', '2S']].map(([j, k]) => [qty(excl.filter(t => jenis(t) === j && t.member === oshi)).length, k]).filter(m => m[0]);
+      text(milik.map(m => `${m[1]} ${m[0]}`).join(' · '), x, 624, 30, INK, 700, 'left', 950 - x);
+      const tgl = Object.keys(hari).sort(); if (tgl.length) text(`${fmtDate(tgl[0])} – ${fmtDate(tgl[tgl.length - 1])}`, x, 668, 30, '#8a2a4b');
+      let q = 700;
       const bagian = (judul, rows) => { garis(q); q += 62; text(judul, 130, q, 32, '#8a2a4b', 900); q += 14; rows.forEach(([k, v]) => { q += 50; text(k, 130, q, 30, INK, 700, 'left', 360); text(v, 950, q, 32, INK, 900, 'right', 440); }); q += 30; };
-      bagian('THEATER', [['Show ditonton', rs.length], ['Hari di theater', new Set(rs.map(r => r.date)).size], ['Verif tembus', sh.length ? `${win} dari ${sh.length}` : '-'], ['Paling sering ditonton', seen ? `${seen[0]} ${seen[1]}×` : '-']]);
-      bagian('PALING SERING KETEMU', [['Meet & Greet', 'Meet and Greet'], ['Video Call', 'Video Call'], ['Two Shot', 'Two Shot']].map(([k, v]) => { const t = per(v); return [k, t ? `${t[0]} ${t[1]}×` : '-']; }));
-      bagian('SEPANJANG TAHUN', [['Tiket eksklusif', qty(excl).length], ['Event', events.length], ['Bulan teramai', sibuk < 0 ? '-' : MON_ID[sibuk]]]);
+      bagian('THEATER', [['Show ditonton', rs.length], ['Hari di theater', new Set(rs.map(r => r.date)).size], ['Verif tembus', sh.length ? `${win} dari ${sh.length} (${Math.round(win / sh.length * 10000) / 100}%)` : '-'], ['Paling sering ditonton', seen ? `${seen[0]} ${seen[1]}×` : '-']]);
+      bagian('PALING SERING KETEMU', [['Meet & Greet', 'Meet and Greet'], ['Video Call', 'Video Call'], ['Two Shot', 'Two Shot']].map(([k, v]) => { const t = per(v); return [`${k} (${qty(excl.filter(x => jenis(x) === v)).length})`, t ? `${t[0]} ${t[1]}×` : '-']; }));
+      bagian('SEPANJANG TAHUN', [['Tiket eksklusif', qty(excl).length], ['Event', events.length], ['Bulan teramai', sibuk < 0 ? '-' : `${MON_ID[sibuk]} · ${bulan[sibuk]} aktivitas`]]);
       if (uang) { const sum = a => a.reduce((p, n) => p + n, 0); bagian('POIN', [['Top up', num(sum(uang.top))], ['Terpakai', num(sum(uang.pakai))]]); }
       garis(q);
     });
