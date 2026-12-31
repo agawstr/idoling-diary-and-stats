@@ -1,6 +1,6 @@
 /* assets/js/story.js — Wrapped bergaya story: tiap slide digambar di canvas 1080x1920, jadi bisa langsung disimpan. */
 (() => {
-  const PINK = '#f3b6c4', LIME = '#f2d675', DARK = '#3a2c28', BLUE = '#35507a', YEL = '#c9a57b', CREAM = '#faf4e6', ADMIN = /\/admin(\.html)?$/.test(location.pathname);
+  const PINK = '#ff9ecf', LIME = '#d8f55c', DARK = '#141319', BLUE = '#2f35d8', YEL = '#ffc53d', CREAM = '#f5f2ea', ADMIN = /\/admin(\.html)?$/.test(location.pathname);
   const get = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const rank = a => Object.entries(a.reduce((o, k) => (k && (o[k] = (o[k] || 0) + 1), o), {})).sort((x, y) => y[1] - x[1]);
   const num = n => n.toLocaleString('id-ID');
@@ -15,9 +15,10 @@
     const rentang = (n, m, isi) => { let best = [0, n], len = 0, mulai = -1; for (let i = 0; i <= n; i++) { let c = 0; if (i < n) for (let j = 0; j < m; j++) c += isi(i, j) ? 0 : 1; if (c > m * .55) { if (mulai < 0) mulai = i; } else if (mulai >= 0) { if (i - mulai > len) { len = i - mulai; best = [mulai, i]; } mulai = -1; } } return best; };
     const [t, b] = rentang(H, W, (yy, x) => putih(x, yy)), [l, r] = rentang(W, b - t, (x, j) => putih(x, t + j));
     // sambungan dua foto: lompatan warna yang tajam di dekat tengah
+    // dicari di bagian tengah: kolom yang warnanya berubah di hampir semua baris
     let jahit = 0, at = 0;
-    for (let x = Math.round(l + (r - l) * .42); x < l + (r - l) * .58; x++) { let n = 0; for (let yy = t; yy < b; yy++) for (let c = 0; c < 3; c++) n += Math.abs(d[px(x, yy) + c] - d[px(x + 1, yy) + c]); n /= (b - t) * 3; if (n > jahit) { jahit = n; at = x + 1; } }
-    const x0 = jahit > 22 ? at + 1 : l + 1, f = img.width / W, out = document.createElement('canvas');
+    for (let x = 75; x < 125; x++) { let n = 0, m = 0; for (let yy = Math.round(H * .2); yy < H * .65; yy++, m++) { let beda = 0; for (let ch = 0; ch < 3; ch++) beda += Math.abs(d[px(x, yy) + ch] - d[px(x + 1, yy) + ch]); if (beda > 18) n++; } if (n / m > jahit) { jahit = n / m; at = x + 1; } }
+    const x0 = jahit > .7 ? at + 1 : l + 1, f = img.width / W, out = document.createElement('canvas');
     out.width = Math.max(1, Math.round((r - 1 - x0) * f)); out.height = Math.max(1, Math.round((b - t - 2) * f));
     out.getContext('2d').drawImage(img, x0 * f, (t + 1) * f, out.width, out.height, 0, 0, out.width, out.height);
     return out;
@@ -47,13 +48,13 @@
     let uang = null;
     if (ADMIN) try {
       const rows = JSON.parse(get('kp_uang') || '[]').map(([tgl, jenis, n, cara, st]) => ({ d: new Date(tgl).toLocaleDateString('en-CA'), jenis, n, cara, st }))
-        .filter(t => inY(t.d) && ['PAID', 'SETTLED'].includes(t.st) && t.n > 0);
+        .filter(t => inY(t.d) && t.n > 0 && (t.jenis === 'JKT48POINT' ? ['PAID', 'SETTLED'].includes(t.st) : t.st === 'PAID' && /point/i.test(t.cara)));
       if (rows.length) {
         uang = { top: Array(12).fill(0), pakai: Array(12).fill(0), kat: {} };
         rows.forEach(t => {
           const m = +t.d.slice(5, 7) - 1;
           if (t.jenis === 'JKT48POINT') { uang.top[m] += t.n; return; }
-          const k = t.cara === 'BONUS_POINT' ? 'Bonus' : { SHOW: 'Tiket show', EXCLUSIVE: 'Exclusive', EVENT: 'Event' }[t.jenis] || 'Lainnya';
+          const k = /bonus/i.test(t.cara) ? 'Bonus' : { SHOW: 'Tiket show', EXCLUSIVE: 'Exclusive', EVENT: 'Event' }[t.jenis] || 'Lainnya';
           uang.pakai[m] += t.n; uang.kat[k] = (uang.kat[k] || 0) + t.n;
         });
       }
@@ -64,28 +65,28 @@
     const slide = (bg, ink, badge, draw) => slides.push(() => {
       const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
       const c = cv.getContext('2d');
-      const box = (x, yy, w, h, color, r = 6) => { c.fillStyle = color; c.beginPath(); c.roundRect(x, yy, w, h, r); c.fill(); };
-      const text = (v, x, yy, size, color = DARK, w = 700, align = 'left', max = 880) => { c.textAlign = align; c.fillStyle = color; fitFont(c, String(v), max, size, w); c.fillText(String(v), x, yy, max); };
-      const tape = (x, yy, a) => { c.save(); c.translate(x, yy); c.rotate(a); box(-100, -26, 200, 52, '#e8d28ab0', 0); c.restore(); };
-      const bars = (rows, yy) => { const top = Math.max(1, ...rows.map(r => r[1])); rows.forEach(([k, n], i) => { const t = yy + i * 120; text(k, 80, t, 38, DARK, 700, 'left', 740); text(n + '×', 1000, t, 42, DARK, 900, 'right'); box(80, t + 24, 920, 22, '#3a2c2822', 2); box(80, t + 24, 920 * n / top, 22, '#c4124acc', 2); }); };
-      const chart = (vals, yy) => { const top = Math.max(1, ...vals); vals.forEach((n, i) => { const h = Math.max(8, n / top * 360); box(80 + i * 78, yy + 360 - h, 62, h, n === top ? '#c4124a' : '#3a2c2855', 10); text(MON_ID[i], 111 + i * 78, yy + 410, 24, DARK, 700, 'center', 70); }); };
-      // denim gelap: warna dasar, serat diagonal, jahitan
-      c.fillStyle = '#22344f'; c.fillRect(0, 0, 1080, 1920);
-      for (let i = 0; i < 9000; i++) { c.fillStyle = i % 2 ? '#ffffff0d' : '#00000018'; c.save(); c.translate((i * 613) % 1080, (i * 1031) % 1920); c.rotate(-.8); c.fillRect(0, 0, 14 + i % 17, 2); c.restore(); }
-      const jahit = (x, yy, w, h, color) => { c.setLineDash([18, 12]); c.strokeStyle = color; c.lineWidth = 4; c.strokeRect(x, yy, w, h); c.setLineDash([]); };
-      jahit(24, 24, 1032, 1872, '#d9a066'); jahit(36, 36, 1008, 1848, '#d9a06688');
-      c.shadowColor = '#0007'; c.shadowBlur = 24; box(110, 80, 860, 170, CREAM); box(60, 340, 960, 1430, CREAM); c.shadowBlur = 0;
-      jahit(126, 96, 828, 138, '#35507a88');
-      c.textAlign = 'center'; c.fillStyle = '#1f3052'; c.font = '700 88px Caveat, cursive'; c.fillText(badge, 540, 192, 780);
-      text(`${nama}  ·  ${y}`, 540, 310, 36, CREAM, 700, 'center');
+      const gelap = bg === DARK || bg === BLUE, tinta = gelap ? '#ffffff' : DARK, aksen = gelap ? LIME : (bg === PINK || bg === YEL ? DARK : BLUE);
+      const peta = k => k === DARK || k === '#1f3052' ? tinta : k === '#8a6f62' ? tinta + 'c0' : k === '#c4124a' || k === BLUE ? aksen : k;
+      const box = (x, yy, w, h, color, r = 24) => { c.fillStyle = color === '#c9a57b3d' || color === '#f3b6c455' || color === '#ffffff66' ? tinta + '14' : color; c.beginPath(); c.roundRect(x, yy, w, h, r); c.fill(); };
+      const text = (v, x, yy, size, color = DARK, w = 700, align = 'left', max = 880) => { c.textAlign = align; c.fillStyle = peta(color); fitFont(c, String(v), max, Math.max(size, 30), w); c.fillText(String(v), x, yy, max); };
+      const tape = () => {};
+      const bars = (rows, yy) => { const top = Math.max(1, ...rows.map(r => r[1])); rows.forEach(([k, n], i) => { const t = yy + i * 120; text(k, 80, t, 38, DARK, 700, 'left', 740); text(n + '×', 1000, t, 42, DARK, 900, 'right'); box(80, t + 24, 920, 22, tinta + '1f', 11); box(80, t + 24, 920 * n / top, 22, aksen, 11); }); };
+      const chart = (vals, yy) => { const top = Math.max(1, ...vals); vals.forEach((n, i) => { const h = Math.max(8, n / top * 360); box(80 + i * 78, yy + 360 - h, 62, h, n === top ? aksen : tinta + '40', 10); text(MON_ID[i], 111 + i * 78, yy + 410, 24, DARK, 700, 'center', 70); }); };
+      c.fillStyle = bg; c.fillRect(0, 0, 1080, 1920);
+      text('Idoling Diary', 90, 140, 34, DARK, 900); text(`${nama} · ${y}`, 990, 140, 34, DARK, 700, 'right', 500);
+      fitFont(c, badge, 820, 60, 900); const lebar = c.measureText(badge).width; c.fillStyle = tinta; c.beginPath(); c.roundRect(90, 200, lebar + 70, 108, 54); c.fill();
+      c.textAlign = 'left'; c.fillStyle = bg; c.fillText(badge, 125, 275, 820);
+      // area aman: isi diperkecil sedikit supaya berjarak dari tepi, judul, dan footer
+      c.save(); c.translate(540, 390); c.scale(.91, .91); c.translate(-540, -340);
       draw({ c, box, text, bars, chart, tape });
-      text('agaxx’s Idoling Diary', 80, 1835, 30, CREAM, 700);
+      c.restore();
+      text('agaxx’s Idoling Diary', 90, 1835, 28, '#8a6f62', 700);
       return cv;
     });
     const big = (text, n, sub, ink) => { text(n, 72, 690, 240, ink, 900); text(sub, 80, 790, 44); };
 
     if (oshi) slide(PINK, DARK, 'Oshi tahun ini', ({ c, box, text, tape }) => {
-      if (img) { const s = Math.min(img.width, img.height); c.save(); c.translate(540, 720); c.rotate(-.04); c.shadowColor = '#0005'; c.shadowBlur = 20; box(-290, -320, 580, 680, '#fff'); c.shadowBlur = 0; c.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, -260, -290, 520, 520); text(shot.date ? fmtDate(shot.date) : '', 0, 310, 40, DARK, 700, 'center'); c.restore(); tape(540, 405, .06); }
+      if (img) { const s = Math.min(img.width, img.height); c.save(); c.translate(540, 720); c.shadowColor = '#0005'; c.shadowBlur = 20; box(-290, -320, 580, 680, '#fff', 36); c.shadowBlur = 0; c.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, -260, -290, 520, 520); text(shot.date ? fmtDate(shot.date) : '', 0, 310, 40, '#111', 700, 'center'); c.restore(); tape(540, 405, .06); }
       const yy = img ? 1270 : 800;
       text(oshi, 80, yy, 130, DARK, 900);
       const n = meet.filter(m => m.member === oshi).length, e = exMem.find(m => m[0] === oshi);
@@ -110,7 +111,7 @@
       [...events].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).forEach((t, i) => { const q = 870 + i * 160; box(80, q, 920, 135, '#f3b6c455'); text(tname(t), 120, q + 62, 36, DARK, 900, 'left', 840); text(fmtDate(t.date), 120, q + 108, 28); });
     });
     const hari = {}; [...rs, ...solo.filter(s => inY(s.date)), ...excl, ...events].forEach(x => hari[x.date] = (hari[x.date] || 0) + 1);
-    slide(YEL, DARK, 'Kalender aktivitas', ({ box, text }) => {
+    slide(CREAM, DARK, 'Kalender aktivitas', ({ box, text }) => {
       for (let m = 0; m < 12; m++) {
         text(MON_ID[m], 80, 425 + m * 92, 32);
         for (let d = 1; d <= new Date(+y, m + 1, 0).getDate(); d++) { const n = hari[`${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`] || 0; box(170 + (d - 1) % 16 * 52, 385 + m * 92 + Math.floor((d - 1) / 16) * 40, 40, 32, ['#3a2c2818', '#f3b6c4', '#e0668a', '#9d1040'][Math.min(3, n)]); }
@@ -126,7 +127,7 @@
       text(`${qty(excl).length} tiket di ${y}`, 540, 450, 60, '#1f3052', 900, 'center');
       cats.slice(0, 3).forEach(([j, total], i) => {
         const q = 560 + i * 390;
-        text(j, 100, q, 52, '#c4124a'); text(total + '×', 980, q, 52, '#c4124a', 900, 'right'); box(100, q + 25, 880, 4, '#35507a55', 0);
+        text(j, 100, q, 52, '#c4124a'); text(total + '×', 980, q, 52, '#c4124a', 900, 'right'); box(100, q + 25, 880, 4, '#88888855', 0);
         rank(qty(excl.filter(t => jenis(t) === j)).map(t => t.member)).slice(0, 4).forEach(([k, n], m) => { text(k, 100, q + 100 + m * 66, 40); text(n + '×', 980, q + 100 + m * 66, 40, DARK, 700, 'right'); });
       });
     });
@@ -152,8 +153,8 @@
         for (let i = kol.length - 1; i >= 0; i--) {
           const r = kol[i], q = i ? 370 + 250 + (i - 1) * 88 : 370, t = i ? 104 : 266;
           c.shadowColor = '#0006'; c.shadowBlur = 10; box(x, q, 445, t, warna[sets.indexOf(r.setlist) % 7], 4); c.shadowBlur = 0;
-          if (i) { text(r.setlist, x + 18, q + 48, 28, DARK, 700, 'left', 270); text(fmtDate(r.date), x + 18, q + 82, 24); text(r.seat, x + 425, q + 70, 48, DARK, 900, 'right', 130); }
-          else { text(r.setlist, x + 18, q + 60, 44, DARK, 900, 'left', 410); text(fmtDate(r.date), x + 18, q + 120, 32); text(r.sesi || '', x + 425, q + 120, 32, DARK, 700, 'right'); text('SEAT NUMBER', x + 425, q + 170, 26, DARK, 700, 'right'); text(r.seat, x + 425, q + 232, 60, DARK, 900, 'right'); }
+          if (i) { text(r.setlist, x + 18, q + 48, 28, '#111', 700, 'left', 270); text(fmtDate(r.date), x + 18, q + 82, 24, '#111'); text(r.seat, x + 425, q + 70, 48, '#111', 900, 'right', 130); }
+          else { text(r.setlist, x + 18, q + 60, 44, '#111', 900, 'left', 410); text(fmtDate(r.date), x + 18, q + 120, 32, '#111'); text(r.sesi || '', x + 425, q + 120, 32, '#111', 700, 'right'); text('SEAT NUMBER', x + 425, q + 170, 26, '#111', 700, 'right'); text(r.seat, x + 425, q + 232, 60, '#111', 900, 'right'); }
         }
       });
     });
@@ -168,7 +169,7 @@
           const x = 78 + (i % kol) * (w + (rapat ? 11 : 16)), q = (rapat ? 480 : 370) + Math.floor(i / kol) * (t + 22), f = foto[h + i], fw = w - 20, fh = t - 80;
           c.shadowColor = '#0004'; c.shadowBlur = 12; box(x, q, w, t, '#fff', 3); c.shadowBlur = 0;
           if (f) { const k = Math.max(fw / f.width, fh / f.height), sw = fw / k, sh2 = fh / k; c.drawImage(f, (f.width - sw) / 2, (f.height - sh2) / 4, sw, sh2, x + 10, q + 10, fw, fh); }
-          text(fmtDate(m.date), x + w / 2, q + t - 24, rapat ? 24 : 34, '#1f3052', 700, 'center', fw);
+          text(fmtDate(m.date), x + w / 2, q + t - 24, rapat ? 24 : 34, '#111', 700, 'center', fw);
         });
       });
     }

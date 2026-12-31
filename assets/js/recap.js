@@ -77,12 +77,12 @@
     let uang = null, dompet = null;
     if (ADMIN) try {
       const rows = JSON.parse(ambil('kp_uang') || '[]').map(([tgl, jenis, n, cara, st]) => ({d: new Date(tgl).toLocaleDateString('en-CA'), jenis, n, cara, st}))
-        .filter(t => t.d.startsWith(y) && ['PAID', 'SETTLED'].includes(t.st) && t.n > 0);
+        .filter(t => t.d.startsWith(y) && t.n > 0 && (t.jenis === 'JKT48POINT' ? ['PAID', 'SETTLED'].includes(t.st) : t.st === 'PAID' && /point/i.test(t.cara)));
       if (rows.length) {
         dompet = {topup: 0, total: 0, bulan: Array(12).fill(0), kat: {}};
         rows.forEach(t => {
           if (t.jenis === 'JKT48POINT') { dompet.topup += t.n; return; }
-          const k = t.cara === 'BONUS_POINT' ? 'Bonus' : {SHOW: 'Tiket show', EXCLUSIVE: 'Exclusive', EVENT: 'Event', OFC_RENEWAL: 'OFC', OFC_REGISTER: 'OFC'}[t.jenis] || 'Lainnya';
+          const k = /bonus/i.test(t.cara) ? 'Bonus' : {SHOW: 'Tiket show', EXCLUSIVE: 'Exclusive', EVENT: 'Event', OFC_RENEWAL: 'OFC', OFC_REGISTER: 'OFC'}[t.jenis] || 'Lainnya';
           dompet.kat[k] = (dompet.kat[k] || 0) + t.n; dompet.total += t.n; dompet.bulan[+t.d.slice(5, 7) - 1] += t.n;
         });
       }
