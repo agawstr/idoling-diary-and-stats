@@ -30,7 +30,8 @@
     const sh = tk.filter(t => t.type === 'SHOW'), lost = sh.filter(t => raffleOf(t.raffle) === 'lose'), win = sh.length - lost.length;
     const meet = [...rs.flatMap(r => extras(r).map(x => ({ kind: x.k, member: x.member, photo: x.photo, date: r.date }))), ...solo.filter(s => inY(s.date))];
     const excl = tk.filter(t => t.type !== 'SHOW' && raffleOf(t.raffle) !== 'lose' && (t.type === 'EXCLUSIVE' || tcat(t) === 'Video Call'));
-    const jenis = t => /2[- ]?shot|two ?shot/i.test(t.name) ? 'Two Shot' : /^lane/i.test(t.lane || '') ? 'Video Call' : 'Meet and Greet';
+    // sama persis dengan ticketKind() di tab Total tiket admin
+    const jenis = t => tcat(t) === 'Video Call' ? 'Video Call' : /2[- ]?shot/i.test(t.name) && !/greet\s*&\s*2[- ]?shot/i.test(t.name) ? 'Two Shot' : 'Meet and Greet';
     const qty = a => a.flatMap(t => Array(+t.bought || 1).fill(t));
     const cats = rank(excl.flatMap(t => Array(+t.bought || 1).fill(jenis(t))));
     const exMem = rank(excl.flatMap(t => Array(+t.bought || 1).fill(t.member)));
