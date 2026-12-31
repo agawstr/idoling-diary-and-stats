@@ -1,6 +1,6 @@
 /* assets/js/story.js — Wrapped bergaya story: tiap slide digambar di canvas 1080x1920, jadi bisa langsung disimpan. */
 (() => {
-  const PINK = '#ff9ecf', LIME = '#d8f55c', DARK = '#141319', BLUE = '#2f35d8', YEL = '#ffc53d', CREAM = '#f5f2ea', ADMIN = /\/admin(\.html)?$/.test(location.pathname);
+  const PINK = '#f6ddd2', LIME = '#efc66b', DARK = '#2a0e1c', BLUE = '#76213f', YEL = '#e98a68', CREAM = '#fbf4e8', ADMIN = /\/admin(\.html)?$/.test(location.pathname);
   const get = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const rank = a => Object.entries(a.reduce((o, k) => (k && (o[k] = (o[k] || 0) + 1), o), {})).sort((x, y) => y[1] - x[1]);
   const num = n => n.toLocaleString('id-ID');
@@ -62,7 +62,7 @@
 
     await cardFonts(); await document.fonts.load('700 40px Caveat').catch(() => {});
     const slides = [];
-    const slide = (bg, ink, badge, draw) => slides.push(() => {
+    const slide = (bg, ink, badge, draw) => { const urutan = slides.length; slides.push(() => {
       const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
       const c = cv.getContext('2d');
       const gelap = bg === DARK || bg === BLUE, tinta = gelap ? '#ffffff' : DARK, aksen = gelap ? LIME : (bg === PINK || bg === YEL ? DARK : BLUE);
@@ -73,16 +73,23 @@
       const bars = (rows, yy) => { const top = Math.max(1, ...rows.map(r => r[1])); rows.forEach(([k, n], i) => { const t = yy + i * 120; text(k, 80, t, 38, DARK, 700, 'left', 740); text(n + '×', 1000, t, 42, DARK, 900, 'right'); box(80, t + 24, 920, 22, tinta + '1f', 11); box(80, t + 24, 920 * n / top, 22, aksen, 11); }); };
       const chart = (vals, yy) => { const top = Math.max(1, ...vals); vals.forEach((n, i) => { const h = Math.max(8, n / top * 360); box(80 + i * 78, yy + 360 - h, 62, h, n === top ? aksen : tinta + '40', 10); text(MON_ID[i], 111 + i * 78, yy + 410, 24, DARK, 700, 'center', 70); }); };
       c.fillStyle = bg; c.fillRect(0, 0, 1080, 1920);
+      // pola latar bergantian: titik, garis miring, kotak-kotak, lingkaran
+      c.save(); c.strokeStyle = c.fillStyle = tinta + '16'; c.lineWidth = 3;
+      const pola = urutan % 4;
+      if (pola === 0) for (let q = 24; q < 1920; q += 48) for (let x = 24 + (q % 96 ? 24 : 0); x < 1080; x += 48) { c.beginPath(); c.arc(x, q, 4, 0, 7); c.fill(); }
+      else if (pola === 1) for (let x = -1920; x < 1080; x += 54) { c.beginPath(); c.moveTo(x, 1920); c.lineTo(x + 1920, 0); c.stroke(); }
+      else if (pola === 2) { for (let x = 0; x <= 1080; x += 72) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 1920); c.stroke(); } for (let q = 0; q <= 1920; q += 72) { c.beginPath(); c.moveTo(0, q); c.lineTo(1080, q); c.stroke(); } }
+      else for (let r = 90; r < 1500; r += 90) for (const [x, q] of [[1080, 0], [0, 1920]]) { c.beginPath(); c.arc(x, q, r, 0, 7); c.stroke(); }
+      c.restore();
       text('Idoling Diary', 90, 140, 34, DARK, 900); text(`${nama} · ${y}`, 990, 140, 34, DARK, 700, 'right', 500);
-      fitFont(c, badge, 820, 60, 900); const lebar = c.measureText(badge).width; c.fillStyle = tinta; c.beginPath(); c.roundRect(90, 200, lebar + 70, 108, 54); c.fill();
-      c.textAlign = 'left'; c.fillStyle = bg; c.fillText(badge, 125, 275, 820);
+      text(badge, 90, 278, 72, DARK, 900, 'left', 900); box(90, 308, 130, 14, aksen, 7);
       // area aman: isi diperkecil sedikit supaya berjarak dari tepi, judul, dan footer
       c.save(); c.translate(540, 390); c.scale(.91, .91); c.translate(-540, -340);
       draw({ c, box, text, bars, chart, tape });
       c.restore();
       text('agaxx’s Idoling Diary', 90, 1835, 28, '#8a6f62', 700);
       return cv;
-    });
+    }); };
     const big = (text, n, sub, ink) => { text(n, 72, 690, 240, ink, 900); text(sub, 80, 790, 44); };
 
     if (oshi) slide(PINK, DARK, 'Oshi tahun ini', ({ c, box, text, tape }) => {
@@ -96,7 +103,7 @@
       slide(DARK, CREAM, 'Winrate theater', ({ box, text }) => {
         big(text, Math.round(win / sh.length * 1000) / 10 + '%', `dari ${sh.length} undian di ${y}`, BLUE);
         const cols = 8, h = Math.min(70, 700 / Math.ceil(sh.length / cols) - 14);
-        sh.forEach((_, i) => box(80 + (i % cols) * 117, 880 + Math.floor(i / cols) * (h + 14), 101, h, i < win ? BLUE : PINK, 12));
+        sh.forEach((_, i) => box(80 + (i % cols) * 117, 880 + Math.floor(i / cols) * (h + 14), 101, h, i < win ? LIME : PINK, 12));
         text(`${win} menang, ${lost.length} kalah (perkiraan)`, 80, 1700, 36);
       });
 
