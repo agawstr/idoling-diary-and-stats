@@ -26,7 +26,7 @@
 
   async function build(y) {
     const today = new Date().toLocaleDateString('en-CA'), inY = d => d && d.startsWith(y) && d <= today;
-    const rs = records.filter(r => inY(r.date)), tk = tickets.filter(t => inY(t.date) && t.status !== 'refund');
+    const rs = records.filter(r => inY(r.date) && !/school/i.test(r.setlist)), tk = tickets.filter(t => inY(t.date) && t.status !== 'refund');
     const sh = tk.filter(t => t.type === 'SHOW'), lost = sh.filter(t => raffleOf(t.raffle) === 'lose'), win = sh.length - lost.length;
     const meet = [...rs.flatMap(r => extras(r).map(x => ({ kind: x.k, member: x.member, photo: x.photo, date: r.date }))), ...solo.filter(s => inY(s.date))];
     const excl = tk.filter(t => t.type !== 'SHOW' && raffleOf(t.raffle) !== 'lose' && (t.type === 'EXCLUSIVE' || tcat(t) === 'Video Call'));
@@ -64,7 +64,7 @@
     const slides = [];
     const slide = (bg, ink, badge, draw) => { const urutan = slides.length; slides.push(() => {
       const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
-      const c = cv.getContext('2d');
+      let c = cv.getContext('2d');
       const gelap = bg === DARK || bg === BLUE, tinta = gelap ? '#ffffff' : DARK, aksen = gelap ? LIME : (bg === PINK || bg === YEL ? DARK : BLUE);
       const peta = k => k === DARK || k === '#1f3052' ? tinta : k === '#8a6f62' ? tinta + 'c0' : k === '#c4124a' || k === BLUE ? aksen : k;
       const box = (x, yy, w, h, color, r = 24) => { c.fillStyle = color === '#c9a57b3d' || color === '#f3b6c455' || color === '#ffffff66' ? tinta + '14' : color; c.beginPath(); c.roundRect(x, yy, w, h, r); c.fill(); };
@@ -83,10 +83,17 @@
       c.restore();
       text('Idoling Diary', 90, 140, 34, DARK, 900); text(`${nama} · ${y}`, 990, 140, 34, DARK, 700, 'right', 500);
       text(badge, 90, 278, 72, DARK, 900, 'left', 900); box(90, 308, 130, 14, aksen, 7);
-      // area aman: isi diperkecil sedikit supaya berjarak dari tepi, judul, dan footer
-      c.save(); c.translate(540, 390); c.scale(.91, .91); c.translate(-540, -340);
+      const utama = c, isi = document.createElement('canvas'); isi.width = 1080; isi.height = 1920;
+      c = isi.getContext('2d');
       draw({ c, box, text, bars, chart, tape });
-      c.restore();
+      c = utama;
+      const a = isi.getContext('2d').getImageData(0, 0, 1080, 1920).data;
+      let kiri = 1080, atas = 1920, kanan = 0, bawah = 0;
+      for (let q = 0; q < 1920; q += 3) for (let x = 0; x < 1080; x += 3) if (a[(q * 1080 + x) * 4 + 3] > 12) { kiri = Math.min(kiri, x); kanan = Math.max(kanan, x + 3); atas = Math.min(atas, q); bawah = Math.max(bawah, q + 3); }
+      if (kanan > kiri) {
+        const w = kanan - kiri, h = bawah - atas, z = Math.min(900 / w, 1400 / h, 1.3);
+        c.drawImage(isi, kiri, atas, w, h, (1080 - w * z) / 2, 370 + (1400 - h * z) / 2, w * z, h * z);
+      }
       text('agaxx’s Idoling Diary', 90, 1835, 28, '#8a6f62', 700);
       return cv;
     }); };
